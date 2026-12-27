@@ -38,6 +38,14 @@ JEV_MODEL=jev-1.13
 (not just the key) or Jev 401s / silently falls back to local. `/api/status` showing `jev:true`
 only proves a key is present, not that it authenticates — test `/api/match-one` with a synonym.
 
+## TV app (`tv/android`)
+
+The one place with non-Node code: a Gradle project in plain Java with no libraries. Build with
+JDK 17 and the Android SDK (`./gradlew assembleRelease`, details in `tv/android/README.md`).
+It only bridges native speech into the page, so game changes never need an app update; keep game
+logic in the web pages. If you change the `PartyTV` method names or callbacks, change
+`MainActivity.Bridge` and `installTvBridge()` in playmode.js together.
+
 ## Regenerating Rapid Fire items
 
 If you add/remove images under `public/rapid/items/<category>/`, regenerate the manifest:

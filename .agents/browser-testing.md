@@ -26,6 +26,12 @@ Reading the code proves nothing. **Run the app and observe it.**
 - Layout at mobile width (`resize_window` to ~402×840) via screenshots.
 - Visual theme correctness via screenshots in each theme (esp. `daylight` contrast).
 
+- Play mode chooser + TV bridge: inject a fake recogniser with `addInitScript` (a class whose
+  `start()` calls `onaudiostart` then `onresult`, or `onerror({error:'network'})`) to drive each
+  mic-check result; inject a fake `window.PartyTV` (canListen/startListening/voices/speak calling
+  `PartyTV_sr` / `PartyTV_tts` back) to test the TV path. Set `pg-play-mode` in localStorage to
+  skip the chooser. Note the "Say “hello” now…" prompt contains "hello": wait for "Heard".
+
 ## What you CANNOT verify with automation — must be ear/eye-checked on a real device
 
 - **Whether speech synthesis actually makes sound.** Chrome only renders speech after a

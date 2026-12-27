@@ -198,6 +198,8 @@ html[data-kids="on"] .boom { display: none; }
 .ptt.live { box-shadow: inset 0 0 0 3px var(--coral), var(--glow); }
 .ptt-ic { font-size: 18px; line-height: 1; }
 .ptt-tx { font-size: 13px; font-weight: 700; }
+/* referee mode (no mic): Got it is the main control */
+.dock.referee .btn.good, .dock.referee .btn.skip { font-size: 19px; padding: 14px 26px; border-width: 2px; }
 .dock .note { flex-basis: 100%; text-align: center; }
 .dock .note:empty { display: none; }
 
@@ -278,6 +280,7 @@ html[data-kids="on"] .boom { display: none; }
     <span class="pill" id="jevPill">…</span>
     <span class="spacer"></span>
     <button class="ghost" id="helpBtn" aria-label="How to play" title="How to play">?</button>
+    <button class="ghost" id="modeBtn"></button>
     <button class="ghost" id="soundBtn" aria-pressed="true">Sounds</button>
     <button class="ghost" id="hostBtn" aria-pressed="true">Host voice</button>
     <button class="ghost" id="logBtn" aria-pressed="false">Match log</button>
@@ -410,6 +413,7 @@ html[data-kids="on"] .boom { display: none; }
 </div>
 
 <script src="/theme.js"></script>
+<script src="/playmode.js"></script>
 <script src="/feedback.js"></script>
 <script src="/share.js"></script>
 <script src="/rapid/items.js"></script>
@@ -439,6 +443,7 @@ const STR = {
     winTitle: (n) => `${n} wins!`, tieTitle: "It's a tie!",
     shareText: (a, b, cat) => `${a.name} ${a.score} – ${b.score} ${b.name} in Rapid Fire (${cat})! Think your team can beat that? 🔥`,
     micBlocked: 'Microphone blocked. Allow it in the address bar, or use the Got it / Skip buttons.',
+    refereeNote: 'Referee mode: tap Got it ✓ when they say it right. Keys: Enter = Got it, → = Skip, P = Pause.',
     noVoice: 'No voice for this language on this device — the host shows captions only.',
     serverOff: 'Open through the server: run "npm start" and go to http://localhost:3000/rapid.',
     egLabel: 'e.g.',
@@ -477,6 +482,7 @@ const STR = {
     winTitle: (n) => `${n} గెలిచారు!`, tieTitle: 'టై అయింది!',
     shareText: (a, b, cat) => `రాపిడ్ ఫైర్ (${cat}): ${a.name} ${a.score} – ${b.score} ${b.name}! మీ టీమ్ దాటగలదా? 🔥`,
     micBlocked: 'మైక్రోఫోన్ అనుమతి లేదు. అడ్రస్ బార్‌లో అనుమతి ఇవ్వండి, లేదా సరైనది / వదిలేయ్ బటన్లు వాడండి.',
+    refereeNote: 'రెఫరీ మోడ్: సరిగ్గా చెబితే సరైనది ✓ నొక్కండి. కీలు: Enter = సరైనది, → = వదిలేయ్, P = ఆపు.',
     noVoice: 'ఈ పరికరంలో తెలుగు వాయిస్ లేదు — హోస్ట్ మాటలు తెరపై మాత్రమే కనిపిస్తాయి.',
     serverOff: 'సర్వర్ ద్వారా తెరవండి: "npm start" అమలు చేసి http://localhost:3000/rapid కి వెళ్ళండి.',
     egLabel: 'ఉదా',
@@ -736,14 +742,14 @@ function say(text, { interrupt = false } = {}) {
 /* ================= listening ================= */
 let rec = null, holding = false, listening = false, micReady = false, micResolved = false;
 function warmMic() {
-  if (micResolved) return;
+  if (micResolved || !PlayMode.voice()) return;
   if (!navigator.mediaDevices?.getUserMedia) { micResolved = true; return; }
   navigator.mediaDevices.getUserMedia({ audio: true })
     .then((s) => { s.getTracks().forEach(t => t.stop()); micReady = true; micResolved = true; })
     .catch(() => { micResolved = true; });
 }
 function startListening() {
-  if (!SR || S.status !== 'playing') return;
+  if (!SR || !PlayMode.voice() || S.status !== 'playing') return;
   if (holding && listening) return renderMic();
   holding = true; Sound.micOn();
   if ('speechSynthesis' in window) speechSynthesis.cancel();
@@ -767,6 +773,8 @@ function startListening() {
 function stopListening() { holding = false; Sound.micOff(); try { rec && rec.stop(); } catch {} renderMic(); }
 function renderMic() {
   const b = $('#ptt');
+  b.hidden = !PlayMode.voice();
+  $('#controls').classList.toggle('referee', !PlayMode.voice());
   b.classList.toggle('live', holding);
   b.querySelector('.ptt-ic').textContent = holding ? '⏸' : '▶';
   b.querySelector('.ptt-tx').textContent = holding ? T().listening : T().talk;
@@ -1015,8 +1023,9 @@ function startRound() {
   $('#intro').hidden = true;
   $('#feedback').textContent = ''; $('#live').textContent = ''; $('#hint').textContent = '';
   const notes = [];
+  if (!PlayMode.voice()) notes.push(T().refereeNote);
   if (S.hostOn && !canSpeak) notes.push(T().noVoice);
-  if (S.category.imgDir === 'letters') notes.push(T().alphabetNote);
+  if (S.category.imgDir === 'letters' && PlayMode.voice()) notes.push(T().alphabetNote);
   $('#stageNote').textContent = notes.join('  ');
   S.status = 'ready';
   $('#shot').hidden = false;
@@ -1026,7 +1035,7 @@ function startRound() {
   // the mic permission prompt must not eat the first team's time
   const startWhenReady = () => {
     if (S.status !== 'ready') return;
-    if (micResolved) startClock(); else setTimeout(startWhenReady, 150);
+    if (micResolved || !PlayMode.voice()) startClock(); else setTimeout(startWhenReady, 150);
   };
   startWhenReady();
 }
@@ -1295,10 +1304,10 @@ function closeTour() { $('#tour').hidden = true; try { localStorage.setItem('rap
 
 /* ================= wiring ================= */
 document.addEventListener('pointerdown', unlockAudio);
-$('#startBtn').onclick = startGame;
+$('#startBtn').onclick = () => PlayMode.ensure('rapid', startGame);
 $('#category').addEventListener('change', showCatDesc);
 $('#introStart').onclick = () => { unlockAudio(); startRound(); };
-$('#gotBtn').onclick = () => { if (S.status === 'playing') { logRow({ expected: expectedLabel(), guess: '(host)', result: 'got it', source: 'manual' }); scoreCorrect(); } };
+$('#gotBtn').onclick = () => gotIt();
 $('#skipBtn').onclick = skipImage;
 $('#pauseBtn').onclick = togglePause;
 $('#logBtn').onclick = (e) => { const on = $('#log').hidden; $('#log').hidden = !on; e.currentTarget.setAttribute('aria-pressed', on); if (on) renderLog(); };
@@ -1316,13 +1325,29 @@ window.addEventListener('kidschange', () => { if (S.status === 'setup' || S.stat
 $('#ptt').addEventListener('click', () => { unlockAudio(); holding ? stopListening() : startListening(); });
 $('#soundBtn').onclick = (e) => { S.soundOn = !S.soundOn; e.currentTarget.setAttribute('aria-pressed', S.soundOn); };
 $('#hostBtn').onclick = (e) => { S.hostOn = !S.hostOn; e.currentTarget.setAttribute('aria-pressed', S.hostOn); if (!S.hostOn && 'speechSynthesis' in window) speechSynthesis.cancel(); };
+const gotIt = () => { if (S.status === 'playing') { logRow({ expected: expectedLabel(), guess: '(host)', result: 'got it', source: 'manual' }); scoreCorrect(); } };
+const toggleMic = () => { if ($('#stage').hidden) return; if (!PlayMode.voice()) return gotIt(); holding ? stopListening() : startListening(); };
+// Referee mode keys (laptop keyboard or TV remote): Enter/Space = Got it, → = Skip, P = Pause.
 document.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || e.repeat || ['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-  if (!$('#stage').hidden) { e.preventDefault(); holding ? stopListening() : startListening(); }
+  if (e.repeat || $('#stage').hidden || document.querySelector('dialog[open]') || ['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA', 'A'].includes(document.activeElement.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); toggleMic(); }
+  else if (PlayMode.voice()) return;
+  else if (e.key === 'Enter') { e.preventDefault(); gotIt(); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); skipImage(); }
+  else if (e.key === 'p' || e.key === 'P') togglePause();
+});
+// The TV app's remote mic (or play/pause) button: talk, or Got it in referee mode.
+window.addEventListener('tvtalk', toggleMic);
+window.addEventListener('playmodechange', () => {
+  if (!PlayMode.voice() && holding) stopListening();
+  else if (PlayMode.voice() && S.status === 'playing' && !holding) { warmMic(); startListening(); }
+  renderMic();
+  if (S.status === 'playing' || S.status === 'paused') $('#stageNote').textContent = PlayMode.voice() ? '' : T().refereeNote;
 });
 
 async function boot() {
   Shell.fillThemeSelect($('#themeSel'));
+  PlayMode.mountButton($('#modeBtn'), 'rapid');
   let locales = window.LOCALES_UI;
   try {
     const data = await fetch('/api/topics').then(r => r.json());

@@ -31,7 +31,9 @@ public/vibe.html       Vibe Guess (single self-contained page)
 public/rapid.html      Rapid Fire (single self-contained page)
 public/theme.css       Shared design tokens, 4 themes via html[data-theme]
 public/theme.js        window.Shell: theme + global language, persisted; builds the <select>s
+public/playmode.js     Mic check + "talk / no mic" chooser for both games; TV app bridge (window.PartyTV)
 public/rapid/items.js  Generated manifest: window.RAPID_CATEGORIES / RAPID_ITEMS
+tv/android/            Android TV / Fire TV app: WebView + native speech recognition and TTS
 public/rapid/items/<category>/*.png   Rapid Fire images (answer = cleaned filename)
 .agents/               These notes
 ```

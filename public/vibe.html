@@ -194,6 +194,7 @@ input[type=text], select { background: var(--stage); border: 1px solid var(--lin
     <a class="ghost" href="/" style="text-decoration:none">← Menu</a>
     <span class="brand">Vibe Guess</span>
     <span class="pill" id="matchPill">Checking…</span>
+    <button class="ghost" id="modeBtn"></button>
     <button class="ghost" id="musicBtn" aria-pressed="true">Music</button>
     <button class="ghost" id="sfxBtn" aria-pressed="true">Sounds</button>
     <button class="ghost" id="hostBtn" aria-pressed="true">Host voice</button>
@@ -348,6 +349,7 @@ input[type=text], select { background: var(--stage); border: 1px solid var(--lin
 </div>
 
 <script src="/theme.js"></script>
+<script src="/playmode.js"></script>
 <script src="/feedback.js"></script>
 <script src="/share.js"></script>
 <script>
@@ -380,6 +382,8 @@ const STR = {
     resultSmall: (found, total) => `Found ${found} of ${total}`, allBoards: 'All boards',
     shareText: (pts, topic) => `I scored ${pts} ${plural(pts, 'point', 'points')} on “${topic}” in Vibe Guess! Can you beat me? 🎉`,
     micBlocked: 'Microphone blocked. Allow it in the browser address bar, or type guesses below.',
+    scorerPh: 'Type what they shout, then Enter',
+    scorerNote: 'Scorekeeper mode: type each guess you hear and press Enter.',
     noVoice: 'No English voice on this device, so the host shows captions only.',
     yesWords: ['yes', 'yeah', 'yep', 'yup', 'correct', 'right', 'sure', 'uh huh', 'yes please', 'thats it', 'that one', 'haan', 'ha'],
     noWords: ['no', 'nope', 'nah', 'wrong', 'not that', 'no thanks'],
@@ -405,6 +409,8 @@ const STR = {
     resultSmall: (found, total) => `${total} లో ${found} కనిపెట్టారు`, allBoards: 'అన్ని బోర్డులు',
     shareText: (pts, topic) => `వైబ్ గెస్‌లో “${topic}” అంశంపై నాకు ${pts} ${plural(pts, 'పాయింట్', 'పాయింట్లు')} వచ్చాయి! మీరు దాటగలరా? 🎉`,
     micBlocked: 'మైక్రోఫోన్ అనుమతి లేదు. బ్రౌజర్‌లో అనుమతి ఇవ్వండి, లేదా కింద టైప్ చేయండి.',
+    scorerPh: 'వాళ్ళు చెప్పింది టైప్ చేసి Enter నొక్కండి',
+    scorerNote: 'స్కోర్‌కీపర్ మోడ్: విన్న ప్రతి జవాబు టైప్ చేసి Enter నొక్కండి.',
     noVoice: 'ఈ పరికరంలో తెలుగు వాయిస్ లేదు, కాబట్టి హోస్ట్ మాటలు తెరపై మాత్రమే కనిపిస్తాయి.',
     yesWords: ['అవును', 'అవునండి', 'ఆ', 'హా', 'అదే', 'కరెక్ట్', 'ఔను', 'yes', 'yeah', 's', 'correct'],
     noWords: ['కాదు', 'కాదండి', 'లేదు', 'వద్దు', 'no', 'nope'],
@@ -939,7 +945,7 @@ let rec = null, holding = false, listening = false, micReady = false, micResolve
 // no second prompt. Called from a user gesture (the Start tap) so the prompt is allowed.
 // micResolved flips once the prompt is answered either way, so the clock can wait for it.
 function warmMic() {
-  if (micResolved) return;
+  if (micResolved || !PlayMode.voice()) return;
   if (!navigator.mediaDevices?.getUserMedia) { micResolved = true; return; }
   navigator.mediaDevices.getUserMedia({ audio: true })
     .then((stream) => { stream.getTracks().forEach((t) => t.stop()); micReady = true; micResolved = true; })
@@ -948,7 +954,7 @@ function warmMic() {
 
 function startListening() {
   if (S.status === 'intro') { startClock(); return; }  // startClock begins listening itself
-  if (!SR || S.status !== 'playing') return;
+  if (!SR || !PlayMode.voice() || S.status !== 'playing') return;
   if (holding && listening) return renderMic();         // already listening
   holding = true;
   Sound.duckForMic(true);
@@ -1107,8 +1113,9 @@ async function startTurn() {
   clearConfirm();
   $('#wheelView').hidden = true; $('#stage').hidden = false;
   $('#feed').innerHTML = ''; $('#live').textContent = '';
-  $('#stageNote').textContent = [S.hostOn && !canSpeak ? T().noVoice : '', S.kids ? T().hintNote : ''].filter(Boolean).join(' ');
-  $('#backBtn').hidden = true; $('#result').hidden = true; $('#overtime').hidden = true; $('#typed').hidden = false; $('#ptt').hidden = false;
+  $('#stageNote').textContent = [PlayMode.voice() ? '' : T().scorerNote, S.hostOn && !canSpeak ? T().noVoice : '', S.kids ? T().hintNote : ''].filter(Boolean).join(' ');
+  $('#backBtn').hidden = true; $('#result').hidden = true; $('#overtime').hidden = true; $('#typed').hidden = false; $('#ptt').hidden = !PlayMode.voice();
+  $('#typedGuess').placeholder = PlayMode.voice() ? T().typePh : T().scorerPh;
   $('#who').textContent = S.player; $('#turnScore').textContent = '0';
   $('#topic').textContent = S.topic.prompt;
   S.clockSecs = S.turnSecs; setClock(S.turnSecs);
@@ -1127,7 +1134,7 @@ async function startTurn() {
   // open — otherwise the timer would run while the player answers it. Wait for it to resolve.
   const tryStart = () => {
     if (S.turnId !== turnId || S.status !== 'intro') return;   // turn changed or already started
-    if (micResolved) startClock();
+    if (micResolved || !PlayMode.voice()) startClock();
     else setTimeout(tryStart, 150);
   };
   tryStart();
@@ -1144,6 +1151,7 @@ function runClock(secs) {
   S.clockSecs = secs; S.clockStart = Date.now(); S.deadline = S.clockStart + secs * 1000;
   Sound.sfx.go(); Sound.music.start();
   startListening();   // open the mic the instant the clock starts; button flips to pause
+  if (!PlayMode.voice()) $('#typedGuess').focus();   // scorekeeper types straight away
   renderMic();
   clearInterval(S.clockTimer);
   S.clockTimer = setInterval(() => {
@@ -1205,7 +1213,7 @@ async function extraTime() {
   if (S.status !== 'choice') return;
   S.extended = true; S.status = 'extra';   // nothing else may start the clock meanwhile
   track('extra_time', { game: 'vibe', topic: S.topic.id, found: S.matched.size });
-  $('#overtime').hidden = true; $('#typed').hidden = false; $('#ptt').hidden = false;
+  $('#overtime').hidden = true; $('#typed').hidden = false; $('#ptt').hidden = !PlayMode.voice();
   S.halfDone = true; S.warned = false; S.lastSec = null; S.lastHintAt = 0;
   await say(T().sayMore, { interrupt: true });
   if (S.status === 'extra') runClock(EXTRA_SECS);
@@ -1322,10 +1330,12 @@ function setToggle(btn, on) { btn.setAttribute('aria-pressed', on); }
 document.addEventListener('pointerdown', unlockAudio);
 document.addEventListener('keydown', unlockAudio);
 
-$('#spinBtn').onclick = spin;
-$('#hub').onclick = spin;
-$('#wheel').onclick = spin;
-$('#startTurnBtn').onclick = startSequenceTurn;
+// The first turn on a device asks how the room plays (talk to this device, or a scorekeeper types).
+const withMode = (fn) => () => PlayMode.ensure('vibe', fn);
+$('#spinBtn').onclick = withMode(spin);
+$('#hub').onclick = withMode(spin);
+$('#wheel').onclick = withMode(spin);
+$('#startTurnBtn').onclick = withMode(startSequenceTurn);
 $('#pickGo').onclick = () => { closePick(); startTurn(); };
 $('#pickAgain').onclick = () => { closePick(); if ('speechSynthesis' in window) speechSynthesis.cancel(); spin(); };
 $('#backBtn').onclick = backToWheel;
@@ -1394,10 +1404,20 @@ $('#copyLog').onclick = async () => {
 const ptt = $('#ptt');
 ptt.addEventListener('click', () => { Sound.resume(); holding ? stopListening() : startListening(); });
 document.addEventListener('keydown', (e) => {
-  if (e.code !== 'Space' || e.repeat || ['INPUT', 'SELECT', 'BUTTON'].includes(document.activeElement.tagName)) return;
+  if (e.code !== 'Space' || e.repeat || document.querySelector('dialog[open]') || ['INPUT', 'SELECT', 'BUTTON'].includes(document.activeElement.tagName)) return;
   if (!$('#stage').hidden) { e.preventDefault(); holding ? stopListening() : startListening(); }
   else if (!$('#pick').hidden) { /* ignore */ }
-  else { e.preventDefault(); S.turnOrder === 'sequence' ? startSequenceTurn() : spin(); }
+  else { e.preventDefault(); withMode(S.turnOrder === 'sequence' ? startSequenceTurn : spin)(); }
+});
+// The TV app's remote mic button works like Space on the turn screen.
+window.addEventListener('tvtalk', () => { if (!$('#stage').hidden && PlayMode.voice()) holding ? stopListening() : startListening(); });
+window.addEventListener('playmodechange', () => {
+  if (!['intro', 'playing', 'extra'].includes(S.status)) return;   // applies from the next turn otherwise
+  if (!PlayMode.voice() && holding) stopListening();
+  $('#ptt').hidden = !PlayMode.voice();
+  $('#typedGuess').placeholder = PlayMode.voice() ? T().typePh : T().scorerPh;
+  if (PlayMode.voice() && S.status === 'playing') { warmMic(); startListening(); }
+  else if (!PlayMode.voice()) $('#typedGuess').focus();
 });
 $('#typed').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -1414,6 +1434,7 @@ addEventListener('themechange', () => requestAnimationFrame(drawWheel));
 
 async function boot() {
   Shell.fillThemeSelect($('#themeSel'));
+  PlayMode.mountButton($('#modeBtn'), 'vibe');
   Share.mount($('#shareVibe'), () => ({
     key: 'vibe', game: 'VIBE GUESS', title: S.player, big: T().resultBig(S.turnScore), small: S.topic.prompt,
     note: T().resultSmall(S.matched.size, S.topic.answers.length),

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TV launcher banner (320x180): Pink and Blue halves with the fire in the middle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path android:fillColor="#1A0B2E" android:pathData="M0,0h320v180h-320z" />
+    <path android:fillColor="#FF6B9D" android:pathData="M24,30h120a12,12 0,0 1,12 12v96a12,12 0,0 1,-12 12h-120a12,12 0,0 1,-12 -12v-96a12,12 0,0 1,12 -12z" />
+    <path android:fillColor="#4DABF7" android:pathData="M176,30h120a12,12 0,0 1,12 12v96a12,12 0,0 1,-12 12h-120a12,12 0,0 1,-12 -12v-96a12,12 0,0 1,12 -12z" />
+    <path android:fillColor="#FF922B" android:pathData="M160,22c18,26 34,44 34,72a34,34 0,0 1,-68 0c0,-20 10,-30 18,-44c2,12 8,18 14,20c-4,-18 -2,-32 2,-48z" />
+    <path android:fillColor="#FFD43B" android:pathData="M160,70c10,14 18,24 18,38a18,18 0,0 1,-36 0c0,-10 6,-16 10,-24c2,6 4,9 8,10c-2,-9 -1,-16 0,-24z" />
+</vector>

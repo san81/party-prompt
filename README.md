@@ -29,6 +29,17 @@ npx cloudflared tunnel --url http://localhost:3000
 
 Then open the printed `https://…trycloudflare.com` address on the phone. Anyone with that address can play (and spend your Jev credits), so close the tunnel when you're done.
 
+### Playing on a big screen: mic or no mic
+
+The first time a device starts a game, a **"How is everyone playing?"** chooser (`public/playmode.js`) runs a 3-second mic check ("say hello") and offers:
+
+- **🎤 Talk to this device**: recommended when the check hears words.
+- **✋ No mic**: Rapid Fire becomes *referee mode* (teams shout, one person taps Got it ✓ / Skip →, or presses Enter / → / P); Vibe Guess becomes *scorekeeper mode* (one person types what they hear). Recommended when the browser can't recognise speech (most TV browsers), there's no microphone, or permission is blocked.
+
+The choice is remembered per device, and the **Play mode** button in each game's top bar changes it, even mid-round. The chooser also explains the TV setups: a laptop on HDMI listens with its own mic, a phone cast to the TV listens with the phone, and a TV's own browser usually can't listen.
+
+Speech recognition always uses the mic of the device running the page, never the TV's. A **TV app** for Android TV, Google TV and Fire TV is in `tv/android` (see its README): it hands the page Android's speech recognition and voice, so the remote's mic button can be the talk button where the TV supports it.
+
 ## Picking who's next
 
 One player plays at a time. "Pick the next player by" on the setup screen chooses how:
@@ -180,6 +191,8 @@ lib/localMatch.js    stage 1: normalize, fillers, plurals, aliases, typo distanc
 lib/jev.js           stage 2: request builder and client with one retry on 429/529
 lib/matcher.js       combines both stages and applies thresholds
 public/index.html    the whole game, with synthesised music and sound effects; wheel or in-sequence turn order
+public/playmode.js   mic check + "talk / no mic" chooser for both games; bridge for the TV app
+tv/android/          Android TV / Fire TV app (WebView + native speech), built with Gradle
 eval/cases.json      labelled test guesses
 eval/run.js          scorecard
 eval/probe-language.js  Telugu vs English probe of Jev alone

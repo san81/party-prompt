@@ -54,6 +54,35 @@ Both games are two-stage: a free/instant local check first, Jev only when needed
 - Telugu host voice depends on a device TTS voice; most devices have none → captions only (by
   design). Test spoken host with English.
 
+## Play mode: mic or no mic (`public/playmode.js`)
+
+- `PlayMode.ensure(game, go)` wraps each game's start action (Rapid's Start game; Vibe's spin /
+  Start turn / Space). First time on a device it opens the chooser and calls `go()` from the
+  option's click, so `go()` still runs inside a user gesture (speech unlock rules hold).
+- The chooser's **mic check** starts a real `SpeechRecognition` and waits for words: `onaudiostart`
+  then up to 7 s for a result. Results: `ok | quiet | blocked | nomic | unsupported | service |
+  language`. A silent pre-check marks `unsupported` (no SR) or `nomic` (a non-empty device list
+  with no `audioinput`). TV browsers often have the constructor but fail on start, which is why
+  only heard words count.
+- `PlayMode.voice()` is false in no-mic mode. Both games check it in `warmMic`, `startListening`
+  and the "wait for mic permission" clock gate, and hide the talk button. Rapid: Got it/Skip get
+  bigger, keys Enter / → / P, `tvtalk` = Got it. Vibe: the typing box gets focus when the clock
+  starts. `playmodechange` applies a switch mid-round.
+- Strings (en + te) and styles (`.pm-*` in theme.css) live with the module, like feedback.js.
+
+## TV app bridge (`tv/android` + playmode.js)
+
+- The Android app injects `window.PartyTV` before page scripts run. playmode.js (loaded before
+  each game's inline script) then replaces `SpeechRecognition` with a class over
+  `PartyTV.startListening/stopListening` (callbacks `PartyTV_sr(id, type, data)`), and
+  `speechSynthesis` / `SpeechSynthesisUtterance` with Android TTS (`PartyTV_tts`, `PartyTV_voices`).
+  If `canListen()` is false (Fire TV), `SpeechRecognition` is set to undefined so the mic check
+  says "unsupported" and recommends no-mic mode.
+- Android recognises one utterance per session; the games already restart on `onend` while the
+  talk button is on, so this matches browser behaviour.
+- Remote mic (`KEYCODE_SEARCH` / `VOICE_ASSIST`) and play/pause dispatch `tvtalk`. D-pad focus
+  movement is done in JS (`html.tv-app`, bigger focus ring).
+
 ## Feedback / high-fives
 
 - `public/feedback.js` → `Feedback.mount(el, getContext, { made })` renders the 🙌 / 💌 row

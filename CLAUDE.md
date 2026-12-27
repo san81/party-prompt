@@ -29,6 +29,8 @@ and sound-validation rules, and the audio/voice gotchas. Human setup is in `READ
 
 - `server.js` HTTP server + API: `/api/{status,topics,match,match-one,warm,feedback}`, `/analytics.js`; routes `/ /vibe /rapid`
 - `lib/feedback.js` + `public/feedback.js` player feedback / high-fives → Discord webhook (`DISCORD_WEBHOOK_URL`)
+- `public/playmode.js` "How is everyone playing?" chooser shared by both games: a real mic check ("say hello"), then 🎤 talk to this device or ✋ no mic (Rapid Fire referee taps Got it / Enter; Vibe scorekeeper types). `PlayMode.voice()` gates every mic call; choice saved in `pg-play-mode`, changed from the top-bar button. Also the `window.PartyTV` bridge for the TV app
+- `tv/android/` Android TV / Google TV / Fire TV app: a WebView + Android speech recognition/TTS exposed as `window.PartyTV`; remote mic or play/pause fires `tvtalk`. Gradle project (the only non-Node code); see its README to build and sideload
 - `public/share.js` "Share result" card (canvas, current theme) on the Vibe result and Rapid Fire final screens: native share sheet on phones, download/WhatsApp dialog elsewhere. Links carry `utm_source=share`
 - Link previews: `og:*` tags in each page use `__ORIGIN__`, replaced by the server (`SITE_URL` / Render's `RENDER_EXTERNAL_URL` / request host). Images `public/img/og-*.jpg` come from `tools/og-cards.html` via `npm run og-images`
 - `lib/analytics.js` serves `/analytics.js`: GA4 when `GA_MEASUREMENT_ID` is set, and always a `track(name, params)` global (no-op without the ID). Never send player or team names
@@ -59,6 +61,8 @@ and sound-validation rules, and the audio/voice gotchas. Human setup is in `READ
 - Topics are drawn at random per language without repeats until all are used; each turn's board is a rotating subset of the pool (`boardFor`), and `/api/match` gets its `keys` so only on-screen answers can score.
 - Rapid Fire decks come from each category's full pool (all sums for maths) with no repeats in a game; `rapid-seen-<category>` makes the next game start with unseen questions.
 - When the device has no voice for the language, the host shows captions only. Never read Telugu with an English voice.
+- No-mic mode (`!PlayMode.voice()`): never request the mic or start recognition, and never wait for mic permission before starting the clock. New mic code must check `PlayMode.voice()` too.
+- Speech always uses the mic of the device running the page; casting doesn't move it to the TV. Don't promise otherwise in copy.
 
 ## Writing topics
 
@@ -89,5 +93,7 @@ and sound-validation rules, and the audio/voice gotchas. Human setup is in `READ
 
 - Real Jev accuracy and latency are unmeasured. Steps are in README "Validate end to end": get an OpenRouter key, `npm run probe`, then `FORCE_JEV=1 npm run eval`.
 - Telugu speech recognition and voices need testing on Android Chrome and iPhone Safari.
+- The TV app (`tv/android`) and the mic chooser are tested headless only (fake recogniser, fake `PartyTV`). Needs a real Google TV and Fire TV pass; see `tv/android/README.md`.
+- Planned, not built: players' own phones as extra mics (room code + QR, server relay over SSE). Must stay optional: the main screen's mic or no-mic mode keeps working if phones drop.
 - Telugu topics and host lines need native-speaker review.
 - Later: port `lib/` behind a Supabase Edge Function and build the Expo app per `docs/original-spec.md`. Treat that spec's Haiku matcher and visual-only host as superseded by Jev and the spoken host here.
