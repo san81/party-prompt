@@ -281,6 +281,7 @@ html[data-kids="on"] .boom { display: none; }
     <span class="spacer"></span>
     <button class="ghost" id="helpBtn" aria-label="How to play" title="How to play">?</button>
     <button class="ghost" id="modeBtn"></button>
+    <button class="ghost" id="phonesBtn"></button>
     <button class="ghost" id="soundBtn" aria-pressed="true">Sounds</button>
     <button class="ghost" id="hostBtn" aria-pressed="true">Host voice</button>
     <button class="ghost" id="logBtn" aria-pressed="false">Match log</button>
@@ -414,6 +415,8 @@ html[data-kids="on"] .boom { display: none; }
 
 <script src="/theme.js"></script>
 <script src="/playmode.js"></script>
+<script src="/qr.js"></script>
+<script src="/phones.js"></script>
 <script src="/feedback.js"></script>
 <script src="/share.js"></script>
 <script src="/rapid/items.js"></script>
@@ -454,6 +457,7 @@ const STR = {
     alphabetNote: 'Single letters are tricky for voice — say "ay, bee, see…", or just tap Got it.',
     confirmQ: (x) => `Did you mean “${x}”?`, yes: 'Yes', no: 'No',
     yesWords: ['yes', 'yeah', 'yep', 'yup', 'correct', 'right', 'ya', 'yah', 'yup yup'], noWords: ['no', 'nope', 'nah', 'wrong', 'not that'],
+    seatQ: 'Which team are you on?', phSetup: 'Waiting for the game to start…', phTurn: (n) => `${n}: name the picture!`, phPaused: 'Paused ⏸',
     tourNext: 'Next', tourDone: "Let's play!", tourBack: 'Back', tourSkip: 'Skip',
     tour: [
       { emoji: '⚡', title: 'Welcome to Rapid Fire', body: 'Two teams, one screen. Pink plays the left half, Blue the right, and you take turns — one picture at a time.' },
@@ -493,6 +497,7 @@ const STR = {
     alphabetNote: 'ఒక్క అక్షరం వాయిస్‌కి కష్టం — "ఏ, బీ, సీ…" అని చెప్పండి, లేదా సరైనది నొక్కండి.',
     confirmQ: (x) => `“${x}” అన్నారా?`, yes: 'అవును', no: 'కాదు',
     yesWords: ['అవును', 'ఆ', 'అవునండి', 'కరెక్ట్', 'ఔను', 'yes', 'yeah', 'ya'], noWords: ['కాదు', 'లేదు', 'వద్దు', 'no', 'nope'],
+    seatQ: 'మీరు ఏ జట్టు?', phSetup: 'ఆట మొదలయ్యే వరకు ఆగండి…', phTurn: (n) => `${n}: చిత్రం పేరు చెప్పండి!`, phPaused: 'ఆగింది ⏸',
     tourNext: 'తర్వాత', tourDone: 'ఆడదాం!', tourBack: 'వెనక్కి', tourSkip: 'వదిలేయ్',
     tour: [
       { emoji: '⚡', title: 'రాపిడ్ ఫైర్‌కి స్వాగతం', body: 'రెండు జట్లు, ఒకే తెర. పింక్ ఎడమ సగం, బ్లూ కుడి సగం — ఒకరి తర్వాత ఒకరు, ఒక్కో చిత్రం.' },
@@ -808,21 +813,24 @@ function yesNo(text) {
   if (T().noWords.includes(n)) return false;
   return null;
 }
-function askConfirm(answer) {
-  S.pendingConfirm = { answer, item: S.item };
+// `from` is the phone that sent the guess (public/phones.js), or nothing for this device's mic.
+function askConfirm(answer, from) {
+  S.pendingConfirm = { answer, item: S.item, from };
   $('#confirmText').textContent = T().confirmQ(answer);
   $('#confirmYes').textContent = T().yes; $('#confirmNo').textContent = T().no;
   $('#confirm').hidden = false;
   Sound.ask && Sound.ask();
   say(T().confirmQ(answer), { interrupt: true });
+  Phones.reply(from, 'ask', T().confirmQ(answer));
+  syncPhones();
 }
-function clearConfirm() { S.pendingConfirm = null; $('#confirm').hidden = true; }
+function clearConfirm() { S.pendingConfirm = null; $('#confirm').hidden = true; syncPhones(); }
 function resolveConfirm(yes) {
   const p = S.pendingConfirm; clearConfirm();
   if (!p || S.status !== 'playing' || S.item !== p.item) return;
   logRow({ expected: expectedLabel(), guess: yes ? '(yes)' : '(no)', result: yes ? 'correct' : 'no', source: 'confirm' });
-  if (yes) scoreCorrect();
-  else { $('#feedback').textContent = T().notQuite; $('#feedback').className = 'feedback bad'; }
+  if (yes) scoreCorrect(p.from);
+  else { $('#feedback').textContent = T().notQuite; $('#feedback').className = 'feedback bad'; Phones.reply(p.from, 'bad', T().notQuite); }
 }
 // Kids' maths answers: read a whole number from digits or number words (English, Telugu
 // script, romanized Telugu) plus common mishearings. null = can't tell → ask Jev.
@@ -843,9 +851,15 @@ function readNumber(text) {
   return null;
 }
 
-const notQuite = (text) => { $('#feedback').textContent = `"${text}" — ${T().notQuite}`; $('#feedback').className = 'feedback bad'; };
+const notQuite = (text, from) => {
+  $('#feedback').textContent = text ? `"${text}" — ${T().notQuite}` : T().notQuite; $('#feedback').className = 'feedback bad';
+  Phones.reply(from, 'bad', $('#feedback').textContent);
+};
 
-async function handleUtterance(text) {
+// Several guesses (this mic and players' phones) can be checked at once; any right one for
+// the picture still on screen scores. S.seq changes only with the picture, so a guess that
+// comes back after the picture moved on is dropped.
+async function handleUtterance(text, from) {
   text = (text || '').trim();
   $('#live').textContent = '';
   if (!text || S.status !== 'playing' || !S.item) return;
@@ -854,12 +868,12 @@ async function handleUtterance(text) {
     if (yn !== null) return resolveConfirm(yn);
     clearConfirm();                             // a fresh guess replaces the question
   }
-  const expected = S.item.answer, seq = ++S.seq;
+  const expected = S.item.answer, seq = S.seq;
   if (S.item.math) {             // kids' Addition / Subtraction
     const t0 = performance.now(), n = readNumber(text);
     if (n !== null) {
       logRow({ expected: expectedLabel(), guess: text, result: String(n) === expected ? 'correct' : 'no', source: 'local', ms: 0 });
-      return String(n) === expected ? scoreCorrect() : notQuite(text);
+      return String(n) === expected ? scoreCorrect(from) : notQuite(text, from);
     }
     try {
       const r = await fetch('/api/match-one', {
@@ -868,10 +882,10 @@ async function handleUtterance(text) {
       }).then(x => x.json());
       if (seq !== S.seq || S.status !== 'playing') return;
       logRow({ expected: expectedLabel(), guess: text, result: r.match ? 'correct' : 'no', source: r.source, ms: Math.round(performance.now() - t0), jev: r.jev, error: r.error });
-      if (r.match) return scoreCorrect();
-      notQuite(text);
+      if (r.match) return scoreCorrect(from);
+      notQuite(text, from);
     } catch {
-      if (seq === S.seq) { logRow({ expected: expectedLabel(), guess: text, result: 'error', source: 'local', error: 'network' }); notQuite(text); }
+      if (seq === S.seq) { logRow({ expected: expectedLabel(), guess: text, result: 'error', source: 'local', error: 'network' }); notQuite(text, from); }
     }
     return;
   }
@@ -881,9 +895,9 @@ async function handleUtterance(text) {
     const local = letterLocal(text, expected);
     if (local) {
       logRow({ expected: expectedLabel(), guess: text, result: local === 'yes' ? 'correct' : local, source: 'local', ms: 0 });
-      if (local === 'yes') return scoreCorrect();
-      if (local === 'ask') return askConfirm(expected);
-      return notQuite(text);
+      if (local === 'yes') return scoreCorrect(from);
+      if (local === 'ask') return askConfirm(expected, from);
+      return notQuite(text, from);
     }
     try {
       const r = await fetch('/api/match-one', {
@@ -893,11 +907,11 @@ async function handleUtterance(text) {
       if (seq !== S.seq || S.status !== 'playing') return;
       const ms = Math.round(performance.now() - t0);
       logRow({ expected: expectedLabel(), guess: text, result: r.match ? 'correct' : r.confirm ? 'ask' : 'no', source: r.source, ms, jev: r.jev, error: r.error });
-      if (r.match) return scoreCorrect();
-      if (r.confirm) return askConfirm(expected);
-      notQuite(text);
+      if (r.match) return scoreCorrect(from);
+      if (r.confirm) return askConfirm(expected, from);
+      notQuite(text, from);
     } catch {
-      if (seq === S.seq) { logRow({ expected: expectedLabel(), guess: text, result: 'error', source: 'local', error: 'network' }); notQuite(text); }
+      if (seq === S.seq) { logRow({ expected: expectedLabel(), guess: text, result: 'error', source: 'local', error: 'network' }); notQuite(text, from); }
     }
     return;
   }
@@ -908,19 +922,20 @@ async function handleUtterance(text) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ expected, guess: text, category: S.category.en }),
     }).then(x => x.json());
-    if (seq !== S.seq || S.status !== 'playing') return;      // a newer guess/turn superseded this
+    if (seq !== S.seq || S.status !== 'playing') return;      // the picture or the round moved on
     logRow({ expected: exLabel, guess: text, result: r.match ? 'correct' : 'no', source: r.source, ms: Math.round(performance.now() - t0), jev: r.jev, error: r.error });
-    if (r.match) scoreCorrect();
-    else { $('#feedback').textContent = `"${text}" — ${T().notQuite}`; $('#feedback').className = 'feedback bad'; }
+    if (r.match) scoreCorrect(from);
+    else notQuite(text, from);
   } catch {
-    if (seq === S.seq) { logRow({ expected: exLabel, guess: text, result: 'error', source: 'local', error: 'network' }); $('#feedback').textContent = T().notQuite; $('#feedback').className = 'feedback bad'; }
+    if (seq === S.seq) { logRow({ expected: exLabel, guess: text, result: 'error', source: 'local', error: 'network' }); notQuite('', from); }
   }
 }
 
 // Right answer: +1 to the team on the clock, then the fire jumps to the other side with a
 // fresh picture and a fresh clock.
-function scoreCorrect() {
+function scoreCorrect(from) {
   if (S.status !== 'playing') return;
+  Phones.reply(from, 'good', T().correct);
   const side = S.curTeam;
   S.teams[side].score++;
   Sound.correct(); Sound.whoosh();
@@ -1089,6 +1104,7 @@ function renderPause() {
   $('#pauseBtn').textContent = paused ? T().resume : T().pause;
   $('#pauseBtn').disabled = !paused && S.status !== 'playing';
   $('#gotBtn').disabled = $('#skipBtn').disabled = S.status !== 'playing';
+  syncPhones();
 }
 
 function nextImage() {
@@ -1187,6 +1203,7 @@ function burn() {
   $('#revealBig').textContent = T().burnedTitle(S.teams[loser].name);
   $('#revealSub').textContent = [T().burnedSub(S.teams[winner].name), revealAns && T().answerWas(revealAns)].filter(Boolean).join(' · ');
   $('#revealBtn').textContent = S.roundNo >= S.rounds ? T().seeScores : T().nextRound;
+  syncPhones();
   const round = S.roundNo;
   setTimeout(() => { if (S.status === 'reveal' && S.roundNo === round) $('#reveal').hidden = false; }, 1100);
 }
@@ -1206,6 +1223,7 @@ function finish() {
   $('#winner').textContent = tie ? T().tieTitle : T().winTitle(ranked[0].name);
   $('#standings').innerHTML = ranked.map((t, i) => `<li class="${i === 0 && !tie ? 'win' : ''}"><span class="swatch" style="background:var(--team${S.teams.indexOf(t) + 1})"></span><span class="nm">${esc(t.name)}</span><b>${t.score}</b></li>`).join('');
   $('#againBtn').textContent = T().playAgain;
+  syncPhones();
   Sound.fanfare();
   say(tie ? T().sayTie : T().sayWin(ranked[0].name, ranked[0].score), { interrupt: true });
 }
@@ -1223,6 +1241,22 @@ function renderHalves() {
     if (on && S.status === 'ready') h.querySelector('.side-clock').textContent = S.shotSecs;
   });
   if (live) $('#half' + S.curTeam + ' .side-body').appendChild($('#shot'));
+  syncPhones();
+}
+// What players' phones show (public/phones.js). Only the team on the clock may answer from a phone.
+function syncPhones() {
+  const t = T(), live = S.status === 'playing', up = S.teams[S.curTeam]?.name || '';
+  const teams = S.teams.length ? S.teams : [{ name: $('#team1').value.trim() || 'Team 1' }, { name: $('#team2').value.trim() || 'Team 2' }];
+  const prompt = {
+    setup: t.phSetup, intro: t.teamStarts(up), ready: t.teamStarts(up), playing: t.phTurn(up), paused: t.phPaused,
+    reveal: $('#revealBig').textContent, final: $('#winner').textContent,
+  }[S.status] || '';
+  Phones.update({
+    title: 'Rapid Fire 🔥', seatQ: t.seatQ, prompt,
+    seats: teams.map((x, i) => ({ id: i, name: x.name, color: `--team${i + 1}` })),
+    talk: { who: live ? 'turn' : 'none', seats: [S.curTeam] },
+    confirm: live && S.pendingConfirm ? t.confirmQ(S.pendingConfirm.answer) : null,
+  });
 }
 function popScore(side) {
   const el = document.createElement('div');
@@ -1267,6 +1301,7 @@ function applyLang(code) {
   renderMic();
   if (!$('#stage').hidden) { renderHalves(); renderCatLine(); }
   if (!$('#tour').hidden) renderTour();
+  syncPhones();
 }
 
 /* ================= category description + tour ================= */
@@ -1319,7 +1354,9 @@ $('#helpBtn').onclick = () => openTour(true);
 $('#tourNext').onclick = () => { const n = T().tour.length; if (tourStep < n - 1) { tourStep++; renderTour(); } else closeTour(); };
 $('#tourBack').onclick = () => { if (tourStep > 0) { tourStep--; renderTour(); } };
 $('#tourSkip').onclick = closeTour;
-$('#againBtn').onclick = () => { $('#final').hidden = true; $('#setup').hidden = false; S.status = 'setup'; if (S.kids !== Shell.getKids()) applyKids(); };
+$('#againBtn').onclick = () => { $('#final').hidden = true; $('#setup').hidden = false; S.status = 'setup'; S.teams = []; if (S.kids !== Shell.getKids()) applyKids(); syncPhones(); };
+$('#team1').addEventListener('input', syncPhones);
+$('#team2').addEventListener('input', syncPhones);
 Shell.bindKidsToggle($('#kidsBtn'));
 window.addEventListener('kidschange', () => { if (S.status === 'setup' || S.status === 'final') applyKids(); });
 $('#ptt').addEventListener('click', () => { unlockAudio(); holding ? stopListening() : startListening(); });
@@ -1348,6 +1385,11 @@ window.addEventListener('playmodechange', () => {
 async function boot() {
   Shell.fillThemeSelect($('#themeSel'));
   PlayMode.mountButton($('#modeBtn'), 'rapid');
+  Phones.mount($('#phonesBtn'), {
+    game: 'rapid',
+    onSay: (m) => handleUtterance(m.text, m),
+    onConfirm: (m) => { if (S.pendingConfirm) resolveConfirm(m.yes); },
+  });
   let locales = window.LOCALES_UI;
   try {
     const data = await fetch('/api/topics').then(r => r.json());

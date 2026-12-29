@@ -8,6 +8,7 @@ import { matchGuess, matchOne } from './lib/matcher.js';
 import { askJev } from './lib/jev.js';
 import { handleFeedback, clientAddress, feedbackConfigured } from './lib/feedback.js';
 import { analyticsScript, analyticsConfigured } from './lib/analytics.js';
+import { createRoom, hostStream, pushToPhones, closeRoom, joinRoom, phoneStream, phoneSend } from './lib/rooms.js';
 
 const PUBLIC = join(config.root, 'public');
 const LOG = join(config.root, 'logs', 'matches.jsonl');
@@ -76,6 +77,16 @@ const routes = {
   // Player feedback / high-fives → Discord webhook (see lib/feedback.js).
   'POST /api/feedback': async (req) => handleFeedback(await readJson(req), { address: clientAddress(req), userAgent: req.headers['user-agent'] }),
 
+  // Phone mics (lib/rooms.js): the server only relays text between phones and the main screen.
+  // The two GET routes are live event streams; they return nothing once the stream is open.
+  'POST /api/room/create': async (req) => createRoom(await readJson(req), clientAddress(req)),
+  'GET /api/room/host': (req, res, url) => (hostStream(req, res, Object.fromEntries(url.searchParams)) ? undefined : [404, { error: 'no room' }]),
+  'POST /api/room/push': async (req) => pushToPhones(await readJson(req)),
+  'POST /api/room/close': async (req) => closeRoom(await readJson(req)),
+  'POST /api/room/join': async (req) => joinRoom(await readJson(req), clientAddress(req)),
+  'GET /api/room/phone': (req, res, url) => (phoneStream(req, res, Object.fromEntries(url.searchParams)) ? undefined : [404, { error: 'no room' }]),
+  'POST /api/room/send': async (req) => phoneSend(await readJson(req)),
+
   // Opens the HTTPS connection before a turn starts; a cold connection adds ~1s to the first guess.
   'POST /api/warm': async () => {
     if (!jevConfigured()) return { warmed: false };
@@ -93,12 +104,13 @@ const server = http.createServer(async (req, res) => {
   const handler = routes[`${req.method} ${url.pathname}`];
   try {
     if (handler) {
-      const out = await handler(req);
+      const out = await handler(req, res, url);
+      if (out === undefined) return;   // an event stream that stays open
       return Array.isArray(out) ? send(res, out[0], out[1]) : send(res, 200, out);
     }
     if (req.method !== 'GET') return send(res, 404, { error: 'Not found' });
     if (url.pathname === '/analytics.js') return send(res, 200, analyticsScript(), TYPES['.js']);
-    const pretty = { '/': 'index.html', '/vibe': 'vibe.html', '/rapid': 'rapid.html' };
+    const pretty = { '/': 'index.html', '/vibe': 'vibe.html', '/rapid': 'rapid.html', '/join': 'join.html' };
     let pathname;
     try { pathname = decodeURIComponent(url.pathname); } catch { return send(res, 400, { error: 'Bad path' }); }
     const rel = pretty[pathname] || normPath(pathname).replace(/^([/\\])+/, '');

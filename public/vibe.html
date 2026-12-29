@@ -195,6 +195,7 @@ input[type=text], select { background: var(--stage); border: 1px solid var(--lin
     <span class="brand">Vibe Guess</span>
     <span class="pill" id="matchPill">Checking…</span>
     <button class="ghost" id="modeBtn"></button>
+    <button class="ghost" id="phonesBtn"></button>
     <button class="ghost" id="musicBtn" aria-pressed="true">Music</button>
     <button class="ghost" id="sfxBtn" aria-pressed="true">Sounds</button>
     <button class="ghost" id="hostBtn" aria-pressed="true">Host voice</button>
@@ -350,6 +351,8 @@ input[type=text], select { background: var(--stage); border: 1px solid var(--lin
 
 <script src="/theme.js"></script>
 <script src="/playmode.js"></script>
+<script src="/qr.js"></script>
+<script src="/phones.js"></script>
 <script src="/feedback.js"></script>
 <script src="/share.js"></script>
 <script>
@@ -366,6 +369,7 @@ const STR = {
     typePh: 'Or type a guess', guessBtn: 'Guess', checking: 'checking', notOnBoard: 'not on the board',
     already: (x) => `already have ${x}`, tooLate: 'too late', ask: (x) => `did you mean ${x}?`,
     confirmQ: (x) => `Did you mean “${x}”?`, yes: 'Yes', no: 'No', confirmed: 'confirmed',
+    seatQ: 'Who are you?', phWait: 'Waiting for the next turn…', phUp: (n) => `${n} is up next!`, phTurn: (n, p) => `${n}'s turn: ${p}`,
     nextUp: 'Next up', startingIn: (n) => `Starting in <b>${n}</b>`, startNow: 'Start now', spinAgain: 'Spin again',
     back: 'Back to the wheel', nextPlayerBtn: 'Next player', and: ' and ',
     sayUp: (p) => pick1([`${p}, you're up!`, `It's ${p}! Get ready!`, `${p}, the mic is yours!`]),
@@ -393,6 +397,7 @@ const STR = {
     typePh: 'లేదా ఇక్కడ టైప్ చేయండి', guessBtn: 'చెప్పు', checking: 'చూస్తున్నాను', notOnBoard: 'బోర్డులో లేదు',
     already: (x) => `${x} ఇప్పటికే వచ్చింది`, tooLate: 'సమయం అయిపోయింది', ask: (x) => `${x} అంటున్నారా?`,
     confirmQ: (x) => `“${x}” అంటున్నారా?`, yes: 'అవును', no: 'కాదు', confirmed: 'ఖాయం',
+    seatQ: 'మీరు ఎవరు?', phWait: 'తర్వాతి వంతు కోసం ఆగండి…', phUp: (n) => `తర్వాత ${n} వంతు!`, phTurn: (n, p) => `${n} వంతు: ${p}`,
     nextUp: 'తదుపరి ఆటగాడు', startingIn: (n) => `<b>${n}</b> సెకన్లలో మొదలు`, startNow: 'ఇప్పుడే మొదలుపెట్టు', spinAgain: 'మళ్ళీ తిప్పు',
     back: 'మళ్ళీ చక్రం దగ్గరికి', nextPlayerBtn: 'తదుపరి ఆటగాడు', and: ', ',
     sayUp: (p) => pick1([`${p}, మీ వంతు వచ్చింది!`, `${p}! రెడీనా?`, `${p}, మైక్ మీదే!`]),
@@ -783,6 +788,7 @@ function landed(name) {
   $('#pickGo').textContent = T().startNow;
   $('#pickAgain').textContent = T().spinAgain;
   $('#pick').hidden = false;
+  syncPhones();
   say(T().sayUp(name), { interrupt: true });
   let n = 5;
   const show = () => { $('#pickCount').innerHTML = T().startingIn(n); };
@@ -795,7 +801,7 @@ function landed(name) {
     show();
   }, 1000);
 }
-function closePick() { clearInterval(countTimer); $('#pick').hidden = true; }
+function closePick() { clearInterval(countTimer); $('#pick').hidden = true; syncPhones(); }
 
 /* ======================= sequence mode ======================= */
 // Show/hide the wheel vs the simple next-up card based on S.turnOrder.
@@ -836,6 +842,7 @@ function startSequenceTurn() {
 
 /* ======================= names + leaderboard ======================= */
 function renderNames() {
+  syncPhones();   // the names are the phones' "who are you?" choices
   const list = $('#names');
   if (S.turnOrder === 'sequence') {
     const cur = S.names.length ? S.seqIndex % S.names.length : -1;
@@ -993,9 +1000,11 @@ function renderMic() {
   const label = S.status === 'intro' ? T().playStart : holding ? T().pause : T().play;
   b.setAttribute('aria-label', label);
   b.innerHTML = `<span class="ptt-ic">${holding ? '⏸' : '▶'}</span><span class="ptt-tx">${esc(label)}</span>`;
+  syncPhones();
 }
 const norm = (s) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
-function handleUtterance(text) {
+// `from` is the phone that sent the words (public/phones.js), or nothing for this device.
+function handleUtterance(text, from) {
   text = text.trim(); $('#live').textContent = '';
   if (!text) return;
   if (S.confirm) {
@@ -1003,13 +1012,13 @@ function handleUtterance(text) {
     if (T().yesWords.includes(n)) return resolveConfirm(true);
     if (T().noWords.includes(n)) return resolveConfirm(false);
   }
-  submitGuess(text);
+  submitGuess(text, from);
 }
 
 /* ======================= matching ======================= */
-async function submitGuess(text) {
+async function submitGuess(text, from) {
   if (S.status !== 'playing') return;
-  const turnId = S.turnId, clockId = S.clockId, li = addFeed(text), t0 = performance.now();
+  const turnId = S.turnId, clockId = S.clockId, li = addFeed(text, from), t0 = performance.now();
   let r;
   try {
     const res = await fetch('/api/match', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -1057,6 +1066,7 @@ function askConfirm(key, li, entry) {
   $('#confirmText').textContent = T().confirmQ(label(key));
   $('#confirm').hidden = false;
   Sound.sfx.ask(); say(T().sayAsk(label(key)));
+  syncPhones();
 }
 function resolveConfirm(yes) {
   const c = S.confirm; if (!c) return;
@@ -1067,7 +1077,7 @@ function resolveConfirm(yes) {
   } else setFeed(c.li, 'miss', T().notOnBoard);
   if (c.entry) { c.entry.outcome = yes ? 'ask→yes' : 'ask→no'; renderLog(); }
 }
-function clearConfirm() { if (S.confirm) clearTimeout(S.confirm.timer); S.confirm = null; $('#confirm').hidden = true; }
+function clearConfirm() { if (S.confirm) clearTimeout(S.confirm.timer); S.confirm = null; $('#confirm').hidden = true; syncPhones(); }
 
 /* ======================= turn flow ======================= */
 // Random topic without repeats: each language keeps a shuffled deck that refills when empty.
@@ -1207,6 +1217,7 @@ function timeUp() {
   $('#revealBtn').textContent = T().revealBtn;
   $('#overtime').hidden = false;
   $('#moreBtn').focus();
+  syncPhones();
   say(T().sayOvertime(S.player, left), { interrupt: true });
 }
 async function extraTime() {
@@ -1247,6 +1258,7 @@ function endTurn() {
   $('#resultSmall').textContent = T().resultSmall(found, total);
   $('#result').hidden = false;
   $('#backBtn').textContent = S.turnOrder === 'sequence' ? T().nextPlayerBtn : T().back; $('#backBtn').hidden = false;
+  syncPhones();
   setTimeout(() => say(T().sayTime(S.player, found, total, S.turnScore, shuffle(missed.map(a => a.text)).slice(0, 2)), { interrupt: true }), 700);
 }
 
@@ -1270,15 +1282,33 @@ function backToWheel() {
 }
 
 /* ======================= feed + log ======================= */
-function addFeed(text) {
+function addFeed(text, from) {
   const li = document.createElement('li');
   li.className = 'pending';
-  li.innerHTML = `<span class="g">${esc(text)}</span><span class="r">${esc(T().checking)}</span>`;
+  li.innerHTML = `<span class="g">${from ? '📱 ' : ''}${esc(text)}</span><span class="r">${esc(T().checking)}</span>`;
+  li.from = from;   // the phone that sent it hears back how it went
   const feed = $('#feed'); feed.prepend(li);
   while (feed.children.length > 5) feed.lastChild.remove();
   return li;
 }
-function setFeed(li, cls, text) { li.className = cls; li.querySelector('.r').textContent = text; }
+function setFeed(li, cls, text) {
+  li.className = cls; li.querySelector('.r').textContent = text;
+  if (li.from) Phones.reply(li.from, cls === 'hit' ? 'good' : cls === 'ask' ? 'ask' : 'bad', text);
+}
+// What players' phones show (public/phones.js). Only the phone of the player whose turn it is may answer.
+function syncPhones() {
+  const t = T(), live = S.status === 'playing' || S.status === 'intro';
+  const prompt = ['intro', 'playing', 'extra'].includes(S.status) ? t.phTurn(S.player, S.topic?.prompt || '')
+    : S.status === 'choice' ? $('#overtimeQ').textContent
+    : S.status === 'reveal' ? `${S.player}: ${t.resultBig(S.turnScore)}`
+    : !$('#pick').hidden && S.player ? t.phUp(S.player) : t.phWait;
+  Phones.update({
+    title: 'Vibe Guess ✨', seatQ: t.seatQ, seatIsPlayer: true, prompt,
+    seats: S.names.map((n) => ({ id: n, name: n })),
+    talk: { who: live ? 'turn' : 'none', seats: [S.player] },
+    confirm: live && S.confirm ? t.confirmQ(label(S.confirm.key)) : null,
+  });
+}
 function logRow(entry) {
   const row = { at: new Date().toISOString(), locale: S.locale, player: S.player, topic: S.topic?.id, ...entry };
   S.log.unshift(row); renderLog(); return row;
@@ -1314,6 +1344,7 @@ function setLocale(code) {
   $('#typedGuess').placeholder = T().typePh; $('#typedBtn').textContent = T().guessBtn;
   $('#confirmYes').textContent = T().yes; $('#confirmNo').textContent = T().no;
   if (S.turnOrder === 'sequence') showNextUp();
+  syncPhones();
 }
 function buildPackSelect() {
   const avail = packsFor(S.locale);
@@ -1435,6 +1466,11 @@ addEventListener('themechange', () => requestAnimationFrame(drawWheel));
 async function boot() {
   Shell.fillThemeSelect($('#themeSel'));
   PlayMode.mountButton($('#modeBtn'), 'vibe');
+  Phones.mount($('#phonesBtn'), {
+    game: 'vibe',
+    onSay: (m) => { if (S.status === 'intro') startClock(); handleUtterance(m.text, m); },   // like typing: a guess starts the clock
+    onConfirm: (m) => resolveConfirm(m.yes),
+  });
   Share.mount($('#shareVibe'), () => ({
     key: 'vibe', game: 'VIBE GUESS', title: S.player, big: T().resultBig(S.turnScore), small: S.topic.prompt,
     note: T().resultSmall(S.matched.size, S.topic.answers.length),

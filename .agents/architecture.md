@@ -16,6 +16,8 @@ The Jev API key lives only on the server (`.env`), never sent to the browser.
   - `POST /api/match-one` → Rapid Fire: match one spoken guess against one expected answer
     (`matchOne`). Body `{ expected, guess, category }`.
   - `POST /api/warm` → opens the Jev connection before a turn (first call is ~1s slower cold).
+  - `/api/room/*` → phones as extra mics (see below). The two `GET` routes are SSE streams: a
+    handler that returns `undefined` has taken over the response and keeps it open.
 
 ## Matching (two paths, one Jev client)
 
@@ -82,6 +84,34 @@ Both games are two-stage: a free/instant local check first, Jev only when needed
   talk button is on, so this matches browser behaviour.
 - Remote mic (`KEYCODE_SEARCH` / `VOICE_ASSIST`) and play/pause dispatch `tvtalk`. D-pad focus
   movement is done in JS (`html.tv-app`, bigger focus ring).
+
+## Phones as extra mics (`lib/rooms.js` + `public/phones.js` + `public/join.html`)
+
+- **Server = dumb relay.** `lib/rooms.js` keeps rooms in memory: `{ code, key, host, phones, state }`.
+  The main screen ("host") creates a room (4 letters, no I/O) and holds a secret `key`; phones join
+  and get a `pid` + `token`. Two SSE streams (`GET /api/room/host`, `GET /api/room/phone`) carry
+  events; everything else is a POST. Phones may only send `hello` (name + seat), `say` (text ≤ 200)
+  and `confirm` (yes/no), rate-limited per phone. The host pushes `state` (kept for late joiners)
+  and targeted `reply` messages. No game rules on the server.
+- **The talk rule lives on the main screen.** Each game calls `Phones.update(state)` with
+  `seats` (Rapid: the two teams; Vibe: the player names, `seatIsPlayer: true`) and
+  `talk: { who, seats }`. `who: 'turn'` lets only phones on the listed seats answer; `'any'` lets
+  every phone answer (for a "first right answer wins" game: `onSay` gets the seat, so the game
+  credits whoever's guess scores first); `'none'` between turns. `phones.js` drops words from
+  phones that may not answer and tells them "Not your turn"; the phone page also disables itself.
+- **Same judging as the main mic.** `onSay` → the game's `handleUtterance(text, from)`; `from` is
+  passed down so `Phones.reply(from, tone, text)` can tell that phone the result. Rapid Fire's
+  `S.seq` now changes only with the picture, so parallel guesses from several phones don't cancel
+  each other; the first right one scores and the rest are dropped as stale.
+- **Recovery.** The host keeps `{code, key}` in `sessionStorage` (survives a reload and moving
+  between /rapid and /vibe in the same tab). If its stream closes (server restart), it calls
+  `create` with the same code and key, which recreates the room. Phones whose stream closes rejoin
+  the same code every 3 s for ~2 minutes, keeping their seat.
+- **Phone page.** One tap arms the mic; it listens whenever this phone may answer and pauses
+  otherwise (recogniser restarts are capped so a broken one can't loop). Wake Lock keeps the screen
+  on while armed. Typing always works, including where `SpeechRecognition` is missing.
+- **QR** comes from `public/qr.js` (byte mode, ECC M, all versions), drawn black on white whatever
+  the theme because scanners need dark-on-light.
 
 ## Feedback / high-fives
 

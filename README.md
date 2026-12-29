@@ -38,7 +38,19 @@ The first time a device starts a game, a **"How is everyone playing?"** chooser 
 
 The choice is remembered per device, and the **Play mode** button in each game's top bar changes it, even mid-round. The chooser also explains the TV setups: a laptop on HDMI listens with its own mic, a phone cast to the TV listens with the phone, and a TV's own browser usually can't listen.
 
-Speech recognition always uses the mic of the device running the page, never the TV's. A **TV app** for Android TV, Google TV and Fire TV is in `tv/android` (see its README): it hands the page Android's speech recognition and voice, so the remote's mic button can be the talk button where the TV supports it.
+Speech recognition always uses the mic of the device running the page, never the TV's.
+
+### Phones as extra mics (optional)
+
+The **📱 Phones** button in each game's top bar opens a QR code and a 4-letter room code. Players scan it (or open `/join` and type the code), pick their team (Rapid Fire) or their name (Vibe Guess), and tap the big mic button once. Each phone turns speech into text itself and sends only the words; the main screen judges them exactly like its own mic, with the same matcher and "too late" rules. Phones show whose turn it is, how each guess went, and "Did you mean…?" Yes/No. A phone can also type.
+
+- **Who can answer:** only phones of the team (Rapid Fire) or player (Vibe Guess) whose turn it is; others see "Not your turn". The design also supports "any phone, first right answer wins" for a future game (`talk: { who: 'any' }` in `public/phones.js`).
+- **Optional by design:** the main screen keeps its own mic or no-mic mode. If a phone drops, nothing else changes; phones reconnect by themselves.
+- **Needs the live `https://` site:** phones only allow the mic on https, and can't open `localhost`. The dialog says so when you open it locally. Tunnels work too (see "Playing on a phone").
+- **Render:** rooms live in the server's memory. A deploy or restart drops them; the main screen recreates the room with the same code and phones rejoin on their own within a few seconds. On the free plan the first scan after a quiet spell waits 30–60 s while the site wakes.
+- **Phones:** Android Chrome is the best bet. iPhone Safari only listens when Siri is turned on, and Telugu there is uncertain; typing always works. Phones keep the screen on while the mic is armed.
+
+A **TV app** for Android TV, Google TV and Fire TV is in `tv/android` (see its README): it hands the page Android's speech recognition and voice, so the remote's mic button can be the talk button where the TV supports it.
 
 ## Picking who's next
 
@@ -192,6 +204,10 @@ lib/jev.js           stage 2: request builder and client with one retry on 429/5
 lib/matcher.js       combines both stages and applies thresholds
 public/index.html    the whole game, with synthesised music and sound effects; wheel or in-sequence turn order
 public/playmode.js   mic check + "talk / no mic" chooser for both games; bridge for the TV app
+public/phones.js     phones as extra mics, main-screen side: room, QR dialog, who may answer
+public/join.html     the phone page (/join): pick a side, tap to talk, or type
+public/qr.js         small QR code generator (no library)
+lib/rooms.js         in-memory rooms relaying text between phones and the main screen (SSE)
 tv/android/          Android TV / Fire TV app (WebView + native speech), built with Gradle
 eval/cases.json      labelled test guesses
 eval/run.js          scorecard

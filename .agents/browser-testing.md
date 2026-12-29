@@ -32,6 +32,13 @@ Reading the code proves nothing. **Run the app and observe it.**
   `PartyTV_sr` / `PartyTV_tts` back) to test the TV path. Set `pg-play-mode` in localStorage to
   skip the chooser. Note the "Say “hello” now…" prompt contains "hello": wait for "Heard".
 
+- Phones as mics: open the main screen in one browser context and each phone in its own
+  context (separate storage). Give phones a fake recogniser via `addInitScript` (`start()` stores
+  the instance; a `window.__speak(text)` helper calls its `onresult` with a final result). Join with
+  `/join?r=<code>` read from `.ph-code`. To test a restart, spawn the server from the test on its
+  own port and kill/respawn it. Room endpoints can also be driven with `curl` (SSE with `curl -N`).
+  Chrome's `BarcodeDetector` works in Playwright on macOS for checking `QR.svg()` output.
+
 ## What you CANNOT verify with automation — must be ear/eye-checked on a real device
 
 - **Whether speech synthesis actually makes sound.** Chrome only renders speech after a

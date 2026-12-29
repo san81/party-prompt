@@ -20,7 +20,7 @@ one server, one Jev matcher, a global theme system, and a global language (Engli
 ## Files map
 
 ```
-server.js              HTTP + API. Routes: / /vibe /rapid ; /api/{status,topics,match,match-one,warm}
+server.js              HTTP + API. Routes: / /vibe /rapid /join ; /api/{status,topics,match,match-one,warm} ; /api/room/*
 lib/config.js          .env loader (trims quotes/space from env vars) + thresholds
 lib/topics.js          LOCALES + Vibe Guess boards (en.js, te.js)
 lib/localMatch.js      Vibe stage-1 local matching
@@ -32,6 +32,10 @@ public/rapid.html      Rapid Fire (single self-contained page)
 public/theme.css       Shared design tokens, 4 themes via html[data-theme]
 public/theme.js        window.Shell: theme + global language, persisted; builds the <select>s
 public/playmode.js     Mic check + "talk / no mic" chooser for both games; TV app bridge (window.PartyTV)
+public/phones.js       Phones as extra mics, main-screen side (room, QR dialog, who may answer)
+public/join.html       Phone page (/join): pick a side, tap to talk, or type
+public/qr.js           QR code generator (no library)
+lib/rooms.js           In-memory rooms: relays text between phones and the main screen (SSE)
 public/rapid/items.js  Generated manifest: window.RAPID_CATEGORIES / RAPID_ITEMS
 tv/android/            Android TV / Fire TV app: WebView + native speech recognition and TTS
 public/rapid/items/<category>/*.png   Rapid Fire images (answer = cleaned filename)
