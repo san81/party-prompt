@@ -38,7 +38,7 @@ and sound-validation rules, and the audio/voice gotchas. Human setup is in `READ
 - `lib/matcher.js` `matchGuess()` (Vibe, board) and `matchOne()` (Rapid Fire, one answer); `lib/localMatch.js` stage 1; `lib/jev.js` stage 2
 - `lib/topics.js` languages (`LOCALES`), board packs (`PACKS`: diwali, south, north); Vibe boards in `lib/topics/en.js` and `lib/topics/te.js`. A board joins packs with `packs: [...]`; Vibe's "Board pack" picker (or `/vibe?pack=diwali`) plays only that pack
 - `public/index.html` landing · `public/vibe.html` Vibe Guess · `public/rapid.html` Rapid Fire — each a single self-contained page, sounds synthesised with Web Audio
-- `public/theme.css` + `public/theme.js` shared design tokens (themes incl. 🪔 Diwali, offered in both grown-up and kid pickers, with twinkling lights) and `window.Shell` (global theme + language); `public/rapid/items*` generated image manifest + assets
+- `public/theme.css` + `public/theme.js` shared design tokens (themes incl. 🎆 New Year, the default, with soft background fireworks and a faint "Happy New Year 2027", and 🪔 Diwali with twinkling lights; both offered in grown-up and kid pickers) and `window.Shell` (global theme + language); `public/rapid/items*` generated image manifest + assets
 - `.agents/` architecture + build/test/sound rules for the next agent
 - `eval/` eval cases and scripts; `logs/matches.jsonl` gets every match the server makes
 
@@ -59,7 +59,7 @@ and sound-validation rules, and the audio/voice gotchas. Human setup is in `READ
 - Vibe: when the clock runs out with answers still hidden, the player picks +30 s or Reveal, once per turn. The score is saved at the reveal; `S.clockId` makes guesses sent before the buzzer "too late" in the extra time.
 - Music is silenced while the talk button is held (the mic would hear it) and dips while the host speaks.
 - The host never talks over a player holding the button, except for turn announcements and "Did you mean…?"
-- Topics are drawn at random per language without repeats until all are used; each turn's board is a rotating subset of the pool (`boardFor`), and `/api/match` gets its `keys` so only on-screen answers can score.
+- Topics are drawn at random per language without repeats until all are used (Vibe's "Next board" picker can name one board for the next turn only; it's taken out of the random deck, then the picker goes back to 🎲 Random); each turn's board is a rotating subset of the pool (`boardFor`), and `/api/match` gets its `keys` so only on-screen answers can score.
 - Rapid Fire decks come from each category's full pool (all sums for maths) with no repeats in a game; `rapid-seen-<category>` makes the next game start with unseen questions.
 - When the device has no voice for the language, the host shows captions only. Never read Telugu with an English voice.
 - No-mic mode (`!PlayMode.voice()`): never request the mic or start recognition, and never wait for mic permission before starting the clock. New mic code must check `PlayMode.voice()` too.
@@ -75,6 +75,7 @@ and sound-validation rules, and the audio/voice gotchas. Human setup is in `READ
 - Aliases should cover how people actually say it: Telugu script, English words, romanized Telugu, spelling variants.
 - Every Telugu answer needs a short English `gloss`; every Telugu board needs `promptGloss`.
 - Mark a board `kids: true` if it suits young children; kid mode shows only those boards.
+- Personal boards (a friend, a birthday) go in `lib/topics/personal.js` with `personal: true`: never in random or packs, all answers shown every time (3–15), `/api/topics` sends one only when asked by id, and players open it with `/vibe?board=<id>` (the device then keeps it in "Next board"). Analytics gets topic `personal`, never the id, and the `board` URL parameter is stripped from GA page views.
 - Festival and regional boards join a pack (`packs: ['diwali', 'south']`); new pack ids go in `PACKS` (lint checks). The landing shows a Diwali banner from 1 Oct to 20 Nov (`FESTIVE` in `public/index.html`).
 - A native Telugu speaker has not yet reviewed the Telugu text. Flag wording you're unsure of instead of guessing.
 

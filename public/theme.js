@@ -3,6 +3,7 @@
 // loads) to avoid a flash of the wrong theme. Both settings persist and are site-wide.
 
 window.THEMES = {
+  newyear:     { label: '🎆 New Year' },
   celebration: { label: '🎉 Celebration' },
   fall:        { label: '🍂 Fall' },
   midnight:    { label: '🌙 Midnight' },
@@ -17,6 +18,7 @@ window.KID_THEMES = {
   jungle: { label: '🌴 Jungle' },
   space:  { label: '🚀 Space' },
   diwali: { label: '🪔 Diwali' },
+  newyear: { label: '🎆 New Year' },
 };
 // Fallback language labels; games can pass the server's LOCALES to fillLangSelect instead.
 window.LOCALES_UI = { 'en-US': 'English', 'te-IN': 'తెలుగు' };
@@ -25,7 +27,7 @@ window.Shell = (() => {
   const THEME_KEY = 'pg-theme', KID_THEME_KEY = 'pg-kids-theme', LANG_KEY = 'pg-lang', KIDS_KEY = 'pg-kids';
 
   // The theme list, storage key and default for the current mode (grown-up or kids).
-  const mode = () => (getKids() ? { list: KID_THEMES, key: KID_THEME_KEY, def: 'candy' } : { list: THEMES, key: THEME_KEY, def: 'celebration' });
+  const mode = () => (getKids() ? { list: KID_THEMES, key: KID_THEME_KEY, def: 'candy' } : { list: THEMES, key: THEME_KEY, def: 'newyear' });
   const getTheme = () => { const m = mode(); try { const t = localStorage.getItem(m.key); return m.list[t] ? t : m.def; } catch { return m.def; } };
   const applyTheme = (t) => { const m = mode(); document.documentElement.dataset.theme = m.list[t] ? t : m.def; };
   function setTheme(t) {

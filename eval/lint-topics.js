@@ -13,8 +13,11 @@ for (const topic of TOPICS) {
   if (!LOCALES[topic.locale]) warn(topic, `unknown locale ${topic.locale}`);
   // Each board is a pool; a turn shows SHOW of each difficulty, so keep spares to rotate.
   const n = topic.answers.length;
-  if (n < 18 || n > 30) warn(topic, `${n} answers in the pool (aim for 18 to 30)`);
-  for (const [d, need] of Object.entries(SHOW)) {
+  if (topic.personal) {   // shows every answer each time; no pool to rotate
+    if (n < 3 || n > 15) warn(topic, `${n} answers (a personal board shows them all; keep it to 3 to 15)`);
+    if (topic.packs?.length) warn(topic, 'personal boards must not join packs (they would leak into the pack picker)');
+  } else if (n < 18 || n > 30) warn(topic, `${n} answers in the pool (aim for 18 to 30)`);
+  if (!topic.personal) for (const [d, need] of Object.entries(SHOW)) {
     const have = topic.answers.filter(a => a.difficulty === d).length;
     if (have < need + 1) warn(topic, `only ${have} ${d} answers (need at least ${need + 1} so a turn's ${need} can rotate)`);
   }

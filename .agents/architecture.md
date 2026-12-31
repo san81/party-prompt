@@ -37,8 +37,9 @@ Both games are two-stage: a free/instant local check first, Jev only when needed
 
 - Colour/elevation tokens (`--stage`, `--panel`, `--brass`, `--coral`, `--mint`, `--seg1..6`,
   `--glow`, …) are defined per theme under `html[data-theme="..."]`. Fonts live in `:root`.
-- Grown-up themes: `celebration` (default, high-energy), `fall`, `midnight`, `neon`, `daylight`
-  (light). Kid mode has its own three (see Kid mode below).
+- Grown-up themes: `newyear` (default, high-energy midnight party; soft firework bursts and "Happy New Year 2027" behind the page, Telugu when `lang="te"`;
+  also in the kid picker), `celebration`, `fall`, `midnight`, `neon`, `daylight` (light), `diwali`.
+  The default is also in each page's inline head script (`||'newyear'`): change both together. Kid mode has its own three (see Kid mode below).
 - `window.Shell` (theme.js) reads/writes `localStorage['pg-theme']`, applies `data-theme`, and
   builds the theme `<select>`. A tiny inline `<head>` script on every page sets `data-theme`
   before CSS loads to avoid a flash — keep that script when adding pages.

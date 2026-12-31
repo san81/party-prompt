@@ -44,12 +44,16 @@ async function readJson(req) {
 const routes = {
   'GET /api/status': () => ({ jev: jevConfigured(), model: config.jevModel, accept: config.accept, confirm: config.confirm, multiMatch: config.multiMatch, feedback: feedbackConfigured() }),
 
-  'GET /api/topics': () => ({
+  // Personal boards are left out unless the page asks for them by id (?boards=a,b).
+  'GET /api/topics': (req, res, url) => {
+    const want = new Set((url.searchParams.get('boards') || '').split(',').filter(Boolean));
+    return {
     points: POINTS,
     locales: Object.fromEntries(Object.entries(LOCALES).map(([code, l]) => [code, { name: l.name, speech: l.speech }])),
     packs: PACKS,
-    topics: TOPICS.map(({ id, locale, style, kids, packs, prompt, answers }) => ({ id, locale, style, kids: Boolean(kids), packs: packs || [], prompt, answers: answers.map(({ key, text, difficulty }) => ({ key, text, difficulty })) })),
-  }),
+    topics: TOPICS.filter((t) => !t.personal || want.has(t.id)).map(({ id, locale, style, kids, packs, personal, prompt, answers }) => ({ id, locale, style, kids: Boolean(kids), personal: Boolean(personal), packs: packs || [], prompt, answers: answers.map(({ key, text, difficulty }) => ({ key, text, difficulty })) })),
+    };
+  },
 
   'POST /api/match': async (req) => {
     const { topicId, guess, player, keys } = await readJson(req);

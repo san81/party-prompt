@@ -151,5 +151,21 @@
   {"topic": "deepavali-mundu", "guess": "ఇంటి మూలల్లో బూజు తీశాం", "expect": ["బూజు దులపడం"], "why": "cobwebs removed"},
   {"topic": "deepavali-mundu", "guess": "టైలర్ ఇంకా బట్టలు ఇవ్వలేదు", "expect": ["టైలర్ చుట్టూ తిరగడం"], "why": "tailor delay"},
   {"topic": "deepavali-mundu", "guess": "దీపాలకు దూదితో వత్తులు చేశాం", "expect": ["వత్తులు చేయడం"], "why": "wicks"},
-  {"topic": "deepavali-mundu", "guess": "cricket", "expect": [], "why": "unrelated"}
+  {"topic": "deepavali-mundu", "guess": "cricket", "expect": [], "why": "unrelated"},
+  {"topic": "abcd-confused", "guess": "every grown up is called uncle even if we are not related", "expect": ["Every elder is an uncle or aunty"], "why": "uncle described"},
+  {"topic": "abcd-confused", "guess": "they said the party is at seven but everyone shows up at nine", "expect": ["Indian Standard Time"], "why": "late arrival described"},
+  {"topic": "abcd-confused", "guess": "the ice cream box in the fridge had sambar in it", "expect": ["Ice cream tub full of leftover curry"], "why": "reused tub"},
+  {"topic": "abcd-confused", "guess": "baseball", "expect": [], "why": "not on board"},
+  {"topic": "parents-want", "guess": "they want me to get straight a's", "expect": ["Good marks"], "why": "grades"},
+  {"topic": "parents-want", "guess": "who left the fan running in the empty room", "expect": ["Turn off the lights and fans"], "why": "fan described"},
+  {"topic": "parents-want", "guess": "go sing that song for aunty", "expect": ["Sing or dance in front of relatives"], "why": "perform for relatives"},
+  {"topic": "parents-want", "guess": "a sports car", "expect": [], "why": "not on board"},
+  {"topic": "kids-want", "guess": "can we please get a puppy", "expect": ["A pet"], "why": "pet described"},
+  {"topic": "kids-want", "guess": "every time I ask dad he says ask your mom", "expect": ["A straight yes without \"ask your mother\""], "why": "ask your mother"},
+  {"topic": "kids-want", "guess": "please knock before you come into my room", "expect": ["Privacy"], "why": "privacy described"},
+  {"topic": "kids-want", "guess": "homework", "expect": [], "why": "not on board"},
+  {"topic": "rakesh", "guess": "whenever any of us is stuck we call him for advice", "expect": ["Go-to person for any advice"], "why": "advice described"},
+  {"topic": "rakesh", "guess": "he beat USCIS for his green card", "expect": ["Won an unimaginable green card fight against the US government"], "why": "green card"},
+  {"topic": "rakesh", "guess": "he is always smiling", "expect": ["Always has a smile"], "why": "smile"},
+  {"topic": "rakesh", "guess": "he plays the guitar", "expect": [], "why": "not on board"}
 ]

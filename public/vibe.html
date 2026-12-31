@@ -14,7 +14,7 @@
 <meta name="theme-color" content="#1a0b2e">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<script>try{var k=localStorage.getItem('pg-kids')==='1',d=document.documentElement;d.dataset.kids=k?'on':'off';d.dataset.theme=k?(localStorage.getItem('pg-kids-theme')||'candy'):(localStorage.getItem('pg-theme')||'celebration')}catch(e){document.documentElement.dataset.theme='celebration'}</script>
+<script>try{var k=localStorage.getItem('pg-kids')==='1',d=document.documentElement;d.dataset.kids=k?'on':'off';d.dataset.theme=k?(localStorage.getItem('pg-kids-theme')||'candy'):(localStorage.getItem('pg-theme')||'newyear')}catch(e){document.documentElement.dataset.theme='newyear'}</script>
 <script src="/analytics.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Figtree:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+Telugu:wght@400;500;700&display=swap">
@@ -248,6 +248,9 @@ input[type=text], select { background: var(--stage); border: 1px solid var(--lin
               <option value="classic">Classic</option>
             </select>
           </label>
+          <label class="field" for="boardPick"><span id="boardPickLbl">Next board</span>
+            <select id="boardPick"></select>
+          </label>
         </div>
         <p class="note" id="langNote"></p>
       </section>
@@ -384,6 +387,7 @@ const STR = {
     sayTime: (p, found, total, pts, missed) => `Time's up! ${p}, you found ${found} of ${total} for ${pts} ${plural(pts, 'point', 'points')}. ${missed.length ? `You missed ${missed.join(' and ')}.` : 'You cleared the whole board!'}`,
     resultBig: (pts) => `${pts} ${plural(pts, 'point', 'points')}`,
     resultSmall: (found, total) => `Found ${found} of ${total}`, allBoards: 'All boards',
+    boardPick: 'Next board', boardRandom: '🎲 Random', boardPlayed: '✓ ',
     shareText: (pts, topic) => `I scored ${pts} ${plural(pts, 'point', 'points')} on “${topic}” in Vibe Guess! Can you beat me? 🎉`,
     micBlocked: 'Microphone blocked. Allow it in the browser address bar, or type guesses below.',
     scorerPh: 'Type what they shout, then Enter',
@@ -412,6 +416,7 @@ const STR = {
     sayTime: (p, found, total, pts, missed) => `టైమ్ అప్! ${p}, ${total} లో ${found} కనిపెట్టారు, ${pts} ${plural(pts, 'పాయింట్', 'పాయింట్లు')}. ${missed.length ? `మిస్ అయినవి: ${missed.join(', ')}.` : 'బోర్డు మొత్తం పూర్తి చేశారు!'}`,
     resultBig: (pts) => `${pts} ${plural(pts, 'పాయింట్', 'పాయింట్లు')}`,
     resultSmall: (found, total) => `${total} లో ${found} కనిపెట్టారు`, allBoards: 'అన్ని బోర్డులు',
+    boardPick: 'తర్వాతి బోర్డు', boardRandom: '🎲 ఏదైనా (రాండమ్)', boardPlayed: '✓ ',
     shareText: (pts, topic) => `వైబ్ గెస్‌లో “${topic}” అంశంపై నాకు ${pts} ${plural(pts, 'పాయింట్', 'పాయింట్లు')} వచ్చాయి! మీరు దాటగలరా? 🎉`,
     micBlocked: 'మైక్రోఫోన్ అనుమతి లేదు. బ్రౌజర్‌లో అనుమతి ఇవ్వండి, లేదా కింద టైప్ చేయండి.',
     scorerPh: 'వాళ్ళు చెప్పింది టైప్ చేసి Enter నొక్కండి',
@@ -654,17 +659,20 @@ const S = {
   player: null, topic: null, matched: new Set(), turnScore: 0, status: 'wheel', turnId: 0,
   deadline: 0, clockStart: 0, clockSecs: 60, clockId: 0, extended: false, clockTimer: null, halfDone: false, warned: false, lastSec: null, seq: 0, confirm: null,
   hostOn: load('sg-host', true), log: [], lastTopic: null,
+  chosenBoard: null, playedBoards: new Set(),
+  personal: load('sg-personal', []),   // personal boards this device opened by link (/vibe?board=<id>)   // "Next board" picker: one turn only, then back to random
   kids: Shell.getKids(), lastHitAt: 0, lastHintAt: 0,
 };
 const T = () => { const base = STR[S.locale] || STR['en-US']; return S.kids ? { ...base, ...(KID_STR[S.locale] || KID_STR['en-US']) } : base; };
 // Kid mode plays only boards marked kids: true.
 // Packs that have boards for this language (and kid mode).
 function packsFor(loc) {
-  const base = S.allTopics.filter(t => t.locale === loc && (!S.kids || t.kids));
+  const base = S.allTopics.filter(t => t.locale === loc && !t.personal && (!S.kids || t.kids));
   return Object.keys(S.packs).filter(p => base.some(t => t.packs.includes(p)));
 }
+// The random pool. Personal boards never join it; they're only offered in "Next board".
 function topicsFor(loc) {
-  const all = S.allTopics.filter(t => t.locale === loc && (!S.kids || t.kids));
+  const all = S.allTopics.filter(t => t.locale === loc && !t.personal && (!S.kids || t.kids));
   if (S.pack !== 'all') {   // a chosen pack overrides the style filter
     const inPack = all.filter(t => t.packs.includes(S.pack));
     if (inPack.length) return inPack;
@@ -673,6 +681,12 @@ function topicsFor(loc) {
   const styled = all.filter(t => t.style === S.style);
   return styled.length ? styled : all;
 }
+
+// Everything "Next board" can offer: this device's personal boards first, then the random pool.
+function boardChoices(loc) {
+  return [...S.allTopics.filter(t => t.personal && t.locale === loc && (!S.kids || t.kids)), ...topicsFor(loc)];
+}
+const topicTag = (t) => (t?.personal ? 'personal' : t?.id);   // analytics never gets a personal board's id
 
 /* ======================= wheel ======================= */
 const W = { angle: 0, spinning: false };
@@ -1081,11 +1095,17 @@ function clearConfirm() { if (S.confirm) clearTimeout(S.confirm.timer); S.confir
 
 /* ======================= turn flow ======================= */
 // Random topic without repeats: each language keeps a shuffled deck that refills when empty.
+// A board chosen in "Next board" is used once and taken out of the deck so random won't repeat it.
 function nextTopic() {
   const pool = topicsFor(S.locale).map(t => t.id);
   const pack = packsFor(S.locale).includes(S.pack) ? `-${S.pack}` : '';
   const key = (S.kids ? `sg-deck-${S.locale}-kids` : `sg-deck-${S.locale}-${S.style}`) + pack;
   let deck = load(key, []).filter(id => pool.includes(id));
+  const chosen = S.chosenBoard; S.chosenBoard = null;
+  if (chosen && boardChoices(S.locale).some(t => t.id === chosen)) {
+    save(key, deck.filter(id => id !== chosen)); S.lastTopic = chosen;
+    return S.allTopics.find(t => t.id === chosen);
+  }
   if (!deck.length) { deck = shuffle(pool.filter(id => id !== S.lastTopic)); if (!deck.length) deck = shuffle([...pool]); }
   const id = deck.pop(); save(key, deck); S.lastTopic = id;
   return S.allTopics.find(t => t.id === id);
@@ -1095,6 +1115,7 @@ function nextTopic() {
 // preferring ones this device hasn't shown for that board yet (remembered per board).
 const SHOW = { common: 5, medium: 4, obscure: 3 };
 function boardFor(topic) {
+  if (topic.personal) return { ...topic, answers: [...topic.answers] };   // personal boards show every answer
   const key = `sg-seen-${topic.id}`, all = topic.answers.map(a => a.key);
   let seen = new Set(load(key, []).filter(k => all.includes(k)));
   const pick = [], spare = [];
@@ -1119,7 +1140,8 @@ async function startTurn() {
   S.turnId++; S.status = 'intro'; S.matched = new Set(); S.turnScore = 0;
   S.halfDone = false; S.warned = false; S.lastSec = null; S.lastHitAt = 0; S.lastHintAt = 0; S.extended = false;
   S.topic = boardFor(nextTopic());
-  track('game_start', { game: 'vibe', topic: S.topic.id, pack: S.pack, seconds: S.turnSecs });
+  S.playedBoards.add(S.topic.id); buildBoardSelect();
+  track('game_start', { game: 'vibe', topic: topicTag(S.topic), pack: S.pack, seconds: S.turnSecs });
   clearConfirm();
   $('#wheelView').hidden = true; $('#stage').hidden = false;
   $('#feed').innerHTML = ''; $('#live').textContent = '';
@@ -1223,7 +1245,7 @@ function timeUp() {
 async function extraTime() {
   if (S.status !== 'choice') return;
   S.extended = true; S.status = 'extra';   // nothing else may start the clock meanwhile
-  track('extra_time', { game: 'vibe', topic: S.topic.id, found: S.matched.size });
+  track('extra_time', { game: 'vibe', topic: topicTag(S.topic), found: S.matched.size });
   $('#overtime').hidden = true; $('#typed').hidden = false; $('#ptt').hidden = !PlayMode.voice();
   S.halfDone = true; S.warned = false; S.lastSec = null; S.lastHintAt = 0;
   await say(T().sayMore, { interrupt: true });
@@ -1236,7 +1258,7 @@ function endTurn() {
   S.status = 'reveal';
   $('#overtime').hidden = true;
   const total = S.topic.answers.length, found = S.matched.size;
-  track('game_end', { game: 'vibe', topic: S.topic.id, found, total, score: S.turnScore, extra_time: S.extended });
+  track('game_end', { game: 'vibe', topic: topicTag(S.topic), found, total, score: S.turnScore, extra_time: S.extended });
   if (wasPlaying) {
     clearInterval(S.clockTimer); setClock(0);
     stopListening(); clearConfirm(); renderMic();
@@ -1336,6 +1358,7 @@ function setLocale(code) {
   document.documentElement.lang = code.split('-')[0];
   pickVoice();
   buildPackSelect();
+  buildBoardSelect();
   const n = topicsFor(code).length;
   const notes = [`${n} ${plural(n, 'topic', 'topics')} in ${S.locales[code]?.name ?? code}, picked at random without repeats.`];
   if (!SR) notes.push('Voice input needs Chrome, Edge or Safari. You can still type guesses.');
@@ -1353,6 +1376,15 @@ function buildPackSelect() {
   $('#pack').value = avail.includes(S.pack) ? S.pack : 'all';   // keep the saved pack for when it's available again
   $('#pack').closest('label').hidden = !avail.length;
   $('#topicStyle').closest('label').hidden = S.kids || $('#pack').value !== 'all';   // a pack replaces the style filter
+}
+// "Next board": random (default) or one board from the current pool, for the next turn only.
+function buildBoardSelect() {
+  const pool = boardChoices(S.locale), t = T();
+  if (!pool.some(b => b.id === S.chosenBoard)) S.chosenBoard = null;
+  $('#boardPickLbl').textContent = t.boardPick;
+  $('#boardPick').innerHTML = `<option value="">${esc(t.boardRandom)}</option>` +
+    pool.map(b => `<option value="${esc(b.id)}">${S.playedBoards.has(b.id) ? t.boardPlayed : ''}${b.personal ? '⭐ ' : ''}${esc(b.prompt)}</option>`).join('');
+  $('#boardPick').value = S.chosenBoard || '';
 }
 function setToggle(btn, on) { btn.setAttribute('aria-pressed', on); }
 
@@ -1420,6 +1452,7 @@ Shell.bindKidsToggle($('#kidsBtn'));
 window.addEventListener('kidschange', () => { if (!['intro', 'playing', 'choice', 'extra'].includes(S.status)) applyKids(); });
 $('#turnOrder').addEventListener('change', (e) => { S.turnOrder = e.target.value; save('sg-order', S.turnOrder); applyTurnOrderUI(); renderNames(); });
 $('#pack').addEventListener('change', (e) => { S.pack = e.target.value || 'all'; save('sg-pack', S.pack); setLocale(S.locale); track('pack_change', { pack: S.pack }); });
+$('#boardPick').addEventListener('change', (e) => { S.chosenBoard = e.target.value || null; if (S.chosenBoard) track('board_choose', { topic: topicTag(S.allTopics.find(b => b.id === S.chosenBoard)) }); });
 $('#topicStyle').addEventListener('change', (e) => { S.style = e.target.value; save('sg-style', S.style); setLocale(S.locale); });
 
 $('#musicBtn').onclick = (e) => { const on = !Sound.prefs.music; Sound.setMusic(on); setToggle(e.currentTarget, on); };
@@ -1491,8 +1524,18 @@ async function boot() {
   applyTurnOrderUI();
   renderNames(); renderLeaders();
   try {
-    const [status, data] = await Promise.all([fetch('/api/status').then(r => r.json()), fetch('/api/topics').then(r => r.json())]);
+    // Personal boards come only when asked for by id: the ones this device has, plus ?board=<id>.
+    const linked = (new URLSearchParams(location.search).get('board') || '').trim().toLowerCase();
+    const ask = [...new Set([...S.personal, linked].filter(Boolean))].map(encodeURIComponent).join(',');
+    const [status, data] = await Promise.all([fetch('/api/status').then(r => r.json()), fetch('/api/topics' + (ask ? `?boards=${ask}` : '')).then(r => r.json())]);
     S.allTopics = data.topics; S.points = data.points; S.locales = data.locales; S.packs = data.packs || {};
+    S.personal = S.allTopics.filter(t => t.personal).map(t => t.id); save('sg-personal', S.personal);
+    const linkedBoard = S.allTopics.find(t => t.id === linked);
+    if (linkedBoard) {   // the link picks it as the next board, in its own language
+      S.chosenBoard = linkedBoard.id;
+      if (linkedBoard.locale !== S.locale) S.locale = linkedBoard.locale;
+      const u = new URL(location.href); u.searchParams.delete('board'); history.replaceState(null, '', u);   // keep the name out of the address bar
+    }
     if (new URLSearchParams(location.search).has('pack')) save('sg-pack', S.pack);
     $('#lang').innerHTML = Object.entries(S.locales).map(([code, l]) => `<option value="${code}">${esc(l.name)}</option>`).join('');
     if (!S.locales[S.locale]) S.locale = 'en-US';
