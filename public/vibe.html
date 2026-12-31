@@ -646,12 +646,19 @@ function confetti(bursts = 1) {
 }
 
 /* ======================= state ======================= */
+// The wheel's starting names. A device still holding the old sample names gets the new ones.
+const DEFAULT_NAMES = ['Shreshta', 'Akshara', 'Eashan', 'SD', 'Shreyash', 'Shriansh', 'Kalyan Ram', 'Chethan', 'Sravya', 'Ishu', 'Kimi', 'Viraj', 'Anya', 'Amarthya'];
+const OLD_SAMPLE = ['Ravi', 'Lakshmi', 'Arjun', 'Divya', 'Kiran', 'Sneha'];
+function defaultNames(saved) {
+  if (!Array.isArray(saved) || saved.join('|') === OLD_SAMPLE.join('|')) return [...DEFAULT_NAMES];
+  return saved;
+}
 const S = {
   points: {}, allTopics: [], locales: {}, packs: {},
   // Board pack ("diwali", "south"…); a ?pack= link (e.g. from the landing's Diwali banner) picks one.
   pack: new URLSearchParams(location.search).get('pack') || load('sg-pack', 'all'),
   locale: (window.Shell ? Shell.getLang() : load('sg-locale', 'en-US')), style: load('sg-style', 'all'), turnSecs: load('sg-secs', 60),
-  names: load('sg-names', ['Ravi', 'Lakshmi', 'Arjun', 'Divya', 'Kiran', 'Sneha']),
+  names: defaultNames(load('sg-names', null)),
   scores: load('sg-scores', {}),       // name -> { points, turns }
   played: load('sg-played', []),        // names already played this round (when "once each" is on)
   onceEach: load('sg-once', false), round: load('sg-round', 1),
