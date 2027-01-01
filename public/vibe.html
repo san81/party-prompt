@@ -980,6 +980,7 @@ function warmMic() {
     .catch(() => { micResolved = true; /* denied/unavailable; startListening surfaces it */ });
 }
 
+const SETTLE_MS = 800;   // descriptions are longer than Rapid Fire's one word, with small pauses
 function startListening() {
   if (S.status === 'intro') { startClock(); return; }  // startClock begins listening itself
   if (!SR || !PlayMode.voice() || S.status !== 'playing') return;
@@ -992,6 +993,9 @@ function startListening() {
   rec = new SR();
   rec.lang = S.locales[S.locale]?.speech || S.locale;
   rec.continuous = true; rec.interimResults = true;
+  // Speed: words that stop changing for SETTLE_MS are finalised with stop() (a noisy room can
+  // hold them open for seconds); onend restarts listening as usual.
+  const r0 = rec; let settle = null;
   rec.onresult = (e) => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -999,6 +1003,8 @@ function startListening() {
       if (r.isFinal) handleUtterance(r[0].transcript); else interim += r[0].transcript;
     }
     $('#live').textContent = interim;
+    clearTimeout(settle);
+    if (interim.trim()) settle = setTimeout(() => { if (rec === r0 && listening) try { r0.stop(); } catch {} }, SETTLE_MS);
   };
   rec.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') $('#stageNote').textContent = T().micBlocked;

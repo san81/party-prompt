@@ -254,6 +254,7 @@ function startRec() {
   const rec = new SR();
   rec.lang = P.state?.speech || 'en-US';
   rec.continuous = true; rec.interimResults = true;
+  let settle = null;   // words that stop changing for 700 ms are finalised now (noise can hold them open)
   rec.onresult = (e) => {
     let interim = '';
     for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -261,12 +262,14 @@ function startRec() {
       if (r.isFinal) say(r[0].transcript); else interim += r[0].transcript;
     }
     $('#live').textContent = interim;
+    clearTimeout(settle);
+    if (interim.trim()) settle = setTimeout(() => { if (P.rec === rec) try { rec.stop(); } catch {} }, 700);
   };
   rec.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { P.armed = false; note('#pNote', T().blocked, true); }
     else if (e.error === 'language-not-supported') { P.armed = false; note('#pNote', T().language, true); }
   };
-  rec.onend = () => { if (P.rec === rec) P.rec = null; $('#live').textContent = ''; setTimeout(syncMic, 250); };
+  rec.onend = () => { if (P.rec === rec) P.rec = null; $('#live').textContent = ''; setTimeout(syncMic, 100); };
   P.rec = rec;
   try { rec.start(); } catch { P.rec = null; }
 }

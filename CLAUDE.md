@@ -57,6 +57,7 @@ and sound-validation rules, and the audio/voice gotchas. Human setup is in `READ
 
 - Guesses resolve in parallel, tagged by sequence number. A guess that resolves after the buzzer never scores.
 - Vibe: when the clock runs out with answers still hidden, the player picks +30 s or Reveal, once per turn. The score is saved at the reveal; `S.clockId` makes guesses sent before the buzzer "too late" in the extra time.
+- Recognition speed: words that stop changing are finalised with `rec.stop()` after `SETTLE_MS` (Rapid 500, Vibe 800, phones 700), and `onend` restarts listening; a noisy room otherwise holds results open for seconds. Rapid Fire also scores straight from an interim result that names the answer word for word (`interimHit`), skipping the late final for that result.
 - Music is silenced while the talk button is held (the mic would hear it) and dips while the host speaks.
 - The host never talks over a player holding the button, except for turn announcements and "Did you mean…?"
 - Topics are drawn at random per language without repeats until all are used (Vibe's "Next board" picker can name one board for the next turn only; it's taken out of the random deck, then the picker goes back to 🎲 Random); each turn's board is a rotating subset of the pool (`boardFor`), and `/api/match` gets its `keys` so only on-screen answers can score.
